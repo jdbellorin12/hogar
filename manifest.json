@@ -1,0 +1,8 @@
+{
+  "name": "Hogar",
+  "short_name": "Hogar",
+  "display": "standalone",
+  "background_color": "#f6f1ea",
+  "theme_color": "#2f2a24",
+  "icons": [{ "src": "icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

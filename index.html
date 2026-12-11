@@ -1,0 +1,1830 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f2a24">
+<title>Hogar</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icono.svg">
+<style>
+  :root { --fondo:#f6f1ea; --tinta:#2f2a24; --suave:#7a6f63; --tarjeta:#fffdf9; --linea:#e4dace;
+          --ok:#5b8c5a; --aviso:#d99a2b; --mal:#c8553d; --muymal:#8f2d1f; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--fondo); color:var(--tinta);
+              font:16px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { display:flex; align-items:baseline; gap:12px; padding:14px 16px 6px; }
+  header h1 { margin:0; font-size:1.5em; }
+  header .info { color:var(--suave); font-size:.9em; flex:1; text-align:right; }
+  main { padding:6px 12px 90px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
+  @media (min-width:700px) { main { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  @media (min-width:1100px) { main { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+  .t { display:flex; align-items:stretch; background:var(--tarjeta); border:1px solid var(--linea);
+       border-radius:12px; overflow:hidden; cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; }
+  .t:active { transform:scale(.99); }
+  .t .barra { width:10px; flex:none; }
+  .t .cuerpo { padding:10px 12px; flex:1; min-width:0; }
+  .t .nombre { font-weight:600; font-size:1.1em; }
+  .t .det { color:var(--suave); font-size:.9em; margin-top:2px; }
+  .t .clima { color:var(--tinta); }
+  .t .hace { padding:10px 12px; text-align:right; font-weight:700; font-size:1.05em; white-space:nowrap; align-self:center; }
+  .ok .barra { background:var(--ok); }   .ok .hace { color:var(--ok); }
+  .aviso .barra { background:var(--aviso); } .aviso .hace { color:#a86f0c; }
+  .mal .barra { background:var(--mal); } .mal .hace { color:var(--mal); }
+  .muymal .barra { background:var(--muymal); } .muymal .hace { color:var(--muymal); }
+  #rapidos { display:flex; gap:8px; flex-wrap:wrap; padding:4px 12px 8px; }
+  .rapido { flex:1 1 150px; text-align:left; font-weight:600; }
+  .rapido small { display:block; font-weight:400; color:var(--suave); font-size:.8em; }
+  #esperas { padding:0 12px; }
+  #avisos { padding:0 12px; }
+  #avisos a.aviso { display:block; padding:6px 4px; font-weight:600; color:inherit; text-decoration:none; }
+  #avisos div { padding:6px 4px; font-weight:600; }
+  .espera { color:var(--suave); padding:6px 4px; border-bottom:1px dashed var(--linea); cursor:pointer; }
+  .espera b { color:var(--tinta); }
+  #tiempo { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:8px 12px 2px; color:var(--suave); }
+  #tiempo b { color:var(--tinta); }
+  #tiempo .chip { padding:6px 12px; border-radius:20px; }
+  #tiempo .chip.on { background:var(--tinta); color:#fff; border-color:var(--tinta); }
+  #tiempo .resumen { flex-basis:100%; color:var(--tinta); }
+  .dur { display:inline-block; font-size:.85em; color:var(--tinta); background:#efe7dc; border-radius:6px; padding:0 6px; margin-left:4px; white-space:nowrap; }
+  body.panel { font-size:20px; }
+  body.panel .t .nombre { font-size:1.15em; }
+  footer { position:fixed; left:0; right:0; bottom:0; display:flex; gap:8px; padding:10px 12px;
+           background:rgba(246,241,234,.96); border-top:1px solid var(--linea); }
+  button { font:inherit; border:1px solid var(--linea); background:var(--tarjeta); color:var(--tinta);
+           border-radius:10px; padding:10px 14px; cursor:pointer; }
+  button.prin { background:var(--tinta); color:#fff; border-color:var(--tinta); }
+  button.grande { font-size:1.2em; padding:16px 20px; flex:1; }
+  .velo { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,.35); display:flex; align-items:flex-end; justify-content:center; z-index:5; }
+  .velo[hidden] { display:none; }
+  .hoja { background:var(--fondo); width:100%; max-width:560px; border-radius:16px 16px 0 0; padding:18px 16px 22px; }
+  .hoja h2 { margin:0 0 4px; font-size:1.3em; }
+  .hoja p { margin:4px 0 14px; color:var(--suave); }
+  .fila { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
+  input { font:inherit; padding:10px 12px; border:1px solid var(--linea); border-radius:10px; width:100%; background:#fff; }
+  label { display:block; margin:10px 0 4px; color:var(--suave); font-size:.9em; }
+  #aviso { position:fixed; left:50%; transform:translateX(-50%); bottom:80px; background:var(--tinta); color:#fff;
+           padding:10px 14px; border-radius:10px; display:flex; gap:12px; align-items:center; z-index:6; max-width:92%; }
+  #aviso[hidden] { display:none; }
+  #aviso button { background:transparent; color:#ffd58a; border:0; padding:4px; font-weight:700; }
+  .vacio { color:var(--suave); padding:30px 10px; text-align:center; grid-column:1/-1; }
+  .nfc { font-size:.85em; word-break:break-all; background:#fff; border:1px solid var(--linea); border-radius:8px; padding:8px; margin:6px 0; }
+  .sel { -webkit-user-select:all; user-select:all; }
+  .nfc b { display:block; font-size:1.1em; margin-bottom:2px; }
+  .scroll { max-height:60vh; overflow:auto; }
+  footer { gap:6px; }
+  footer button { white-space:nowrap; padding:10px 9px; }
+  /* Estadísticas e historial */
+  .chips { display:flex; gap:6px; margin:6px 0 10px; }
+  .chips button { padding:6px 14px; border-radius:20px; }
+  .chips button.on { background:var(--tinta); color:#fff; border-color:var(--tinta); }
+  .reparto { background:var(--tarjeta); border:1px solid var(--linea); border-radius:12px; padding:10px 12px; margin-bottom:8px; }
+  .reparto .tit { color:var(--suave); font-size:.85em; margin-bottom:6px; }
+  .barra2 { display:flex; height:14px; border-radius:7px; overflow:hidden; background:var(--linea); margin:2px 0 8px; }
+  .barra2 span { display:block; height:100%; }
+  .quien { display:flex; justify-content:space-between; gap:8px; }
+  .quien i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; }
+  .quien b { font-variant-numeric:tabular-nums; }
+  table.porTarea { width:100%; border-collapse:collapse; font-size:.95em; }
+  .porTarea th { text-align:right; color:var(--suave); font-weight:600; font-size:.85em; padding:4px 6px; }
+  .porTarea th:first-child { text-align:left; }
+  .porTarea td { padding:6px; border-top:1px solid var(--linea); text-align:right; font-variant-numeric:tabular-nums; }
+  .porTarea td:first-child { text-align:left; }
+  .porTarea td small { color:var(--suave); display:block; }
+  .porTarea .mas { font-weight:700; }
+  .reg { display:flex; align-items:center; gap:8px; padding:8px 4px; border-top:1px solid var(--linea); }
+  .reg .q { flex:1; min-width:0; }
+  .reg .q small { color:var(--suave); display:block; }
+  .reg button { padding:6px 10px; font-size:.9em; }
+  .reg button.on { background:var(--tinta); color:#fff; border-color:var(--tinta); }
+  /* Editar tareas: pulsación larga sin el menú del sistema */
+  .t, .rapido, .espera { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+  .hoja h3 { margin:14px 0 6px; font-size:1em; }
+  .hoja .colada { background:#fff; border:1px solid var(--linea); border-radius:10px; padding:8px 10px; margin:6px 0; }
+  .hoja .fila-t { cursor:pointer; }
+  .hoja .colada .det { color:var(--suave); font-size:.9em; margin-top:2px; }
+  .hoja .nota { background:#efe7dc; border-radius:10px; padding:8px 10px; color:var(--tinta); font-size:.9em; margin:8px 0 2px; }
+  .enlace { background:none; border:0; color:var(--suave); text-decoration:underline; padding:12px 4px 0; font-size:.95em; }
+  .edgrupo { color:var(--suave); font-size:.85em; font-weight:600; margin:12px 0 2px; }
+  .ed { display:flex; align-items:center; gap:8px; width:100%; text-align:left; margin-top:6px; padding:10px 12px; }
+  .ed .q { flex:1; min-width:0; }
+  .ed .q small { color:var(--suave); display:block; }
+  /* Posponer y progreso personal */
+  .espera.pos { color:var(--tinta); }
+  .horas { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .horas button { padding:14px 6px; font-weight:600; }
+  .cifras { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:6px 0 10px; }
+  .cifra { background:var(--tarjeta); border:1px solid var(--linea); border-radius:12px; padding:10px 8px; text-align:center; }
+  .cifra b { display:block; font-size:1.35em; font-variant-numeric:tabular-nums; }
+  .cifra small { color:var(--suave); font-size:.8em; }
+  .semana7 { display:flex; align-items:flex-end; gap:6px; height:90px; background:var(--tarjeta); border:1px solid var(--linea);
+             border-radius:12px; padding:10px 10px 4px; margin-bottom:10px; }
+  .semana7 div { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; gap:3px; }
+  .semana7 span { display:block; width:100%; max-width:26px; background:var(--ok); border-radius:4px 4px 0 0; min-height:2px; }
+  .semana7 small { color:var(--suave); font-size:.75em; }
+  .semana7 .hoy small { color:var(--tinta); font-weight:700; }
+  .insignias { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; }
+  .insignia { display:flex; gap:8px; align-items:center; background:var(--tarjeta); border:1px solid var(--linea); border-radius:12px; padding:8px 10px; }
+  .insignia .ic { font-size:1.5em; }
+  .insignia small { display:block; color:var(--suave); font-size:.8em; }
+  .insignia.no { opacity:.5; }
+  .insignia.no .ic { filter:grayscale(1); }
+  /* Tareas personales */
+  label.solo { display:flex; align-items:center; gap:8px; color:var(--tinta); font-size:1em; margin:14px 0 4px; }
+  label.solo input { width:22px; height:22px; margin:0; flex:none; }
+  label.solo small { color:var(--suave); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏠 Hogar</h1>
+  <div class="info" id="info">cargando…</div>
+</header>
+<section id="avisos"></section>
+<section id="rapidos"></section>
+<section id="esperas"></section>
+<section id="tiempo"></section>
+<main id="lista"></main>
+<footer>
+  <button id="bNueva">＋ Tarea</button>
+  <button id="bNfc">Atajos</button>
+  <span style="flex:1"></span>
+  <button id="bViaje" title="De viaje">✈️</button>
+  <button id="bProgreso" title="Tu progreso">⭐</button>
+  <button id="bYo" title="Cambiar quién soy">👤</button>
+</footer>
+
+<div class="velo" id="velo" hidden><div class="hoja" id="hoja"></div></div>
+<div id="aviso" hidden><span id="avisoTxt"></span><button id="avisoBtn" hidden>Deshacer</button></div>
+
+<script>
+(function () {
+  'use strict';
+  var enGAS = !!(window.google && google.script && google.script.run);
+  // La misma página fuera de Google, sin su aviso de arriba (web/ en GitHub Pages). '' = aún no hay.
+  var WEB_FUERA = '';
+  var PERSONAS = ['Jesús', 'Carmen'];
+  var DIA = 86400000;
+  var cfg = { clave: guardado('clave'), quien: guardado('quien'), api: guardado('api'), firma: guardado('firma') };
+  var datos = null, desfase = 0, urlBase = '', ultimoError = '';
+
+  function guardado(k) { try { return localStorage.getItem('hogar_' + k) || ''; } catch (e) { return ''; } }
+  function guardar(k, v) { cfg[k] = v; try { localStorage.setItem('hogar_' + k, v); } catch (e) {} }
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+
+  // ---------- transporte: google.script.run (página servida por Apps Script) o fetch (web alojada fuera) ----------
+  function llamar(accion, extra) {
+    var p = { clave: cfg.clave, yo: cfg.quien };
+    for (var k in extra) p[k] = extra[k];
+    if (enGAS) {
+      return new Promise(function (ok, ko) {
+        google.script.run.withSuccessHandler(ok)
+          .withFailureHandler(function (e) { ko(new Error((e && e.message) || String(e))); })
+          .api(accion, p);
+      });
+    }
+    if (!cfg.api) return Promise.reject(new Error('Falta la URL del servidor'));
+    var q = Object.keys(p).map(function (k) { return encodeURIComponent(k) + '=' + encodeURIComponent(p[k]); }).join('&');
+    return fetch(cfg.api + '?accion=' + accion + '&' + q, { redirect: 'follow' })
+      .then(function (r) { return r.json(); })
+      .then(function (r) { if (r.error) throw new Error(r.error); return r; });
+  }
+
+  function recibir(r) {
+    datos = r;
+    desfase = r.ahora - Date.now();
+    if (r.url && enGAS) urlBase = r.url;
+    ultimoError = '';
+    pintar();
+    return r;
+  }
+
+  function fallo(e) {
+    var m = (e && e.message) || String(e);
+    if (/CLAVE/.test(m)) { cfg.clave = ''; alta('La clave no vale. Pide el enlace de alta.'); return; }
+    ultimoError = 'sin conexión';
+    pintar();
+    if (!/conexión|Failed to fetch|NetworkError/i.test(m)) avisar('⚠️ ' + m);
+  }
+
+  function cargar() {
+    var extra = {};
+    var planes = [];
+    try { var pl = planParaServidor(clima, Date.now() + desfase, aire); if (pl) planes.push(pl); } catch (e) {}
+    try { planes = planes.concat(planesDestender(datos, clima, aire, datos && datos.avisos, datos && datos.ajusteSecado)); } catch (e) {}
+    if (planes.length) extra.plan = planes.join(',');
+    return llamar('lista', extra).then(recibir).catch(fallo);
+  }
+
+  // <clima> El tiempo para «Poner lavadora». Funciones puras: las prueba pruebas/probar_clima.js.
+  // Fuente: Open-Meteo (gratis, sin clave). Solo sale la posición aproximada de Ávila capital; nada de la casa.
+  var CLIMA_URL = 'https://api.open-meteo.com/v1/forecast?latitude=40.66&longitude=-4.70' +
+    '&hourly=precipitation_probability,precipitation,sunshine_duration,temperature_2m,wind_speed_10m,relative_humidity_2m,shortwave_radiation&timezone=Europe%2FMadrid&past_days=1&forecast_days=5&timeformat=unixtime';
+  var CLIMA_TAREAS = ['poner-lavadora'];
+  var TENDER_H = 2, COLGADA_H = 24;   // se tiende a las 2 h de ponerla y se destiende a las 24 h
+  // Tendederos: el del salón está FUERA (le afecta el tiempo); el de la hab. de Carmen, dentro (Jesús, 7 dic 2026).
+  var FUERA = 'salon', DENTRO = 'carmen', NOMBRE_DENTRO = 'hab. Carmen';
+  var HORA_MS = 3600000;
+  var DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  var DIAS = ['el domingo', 'el lunes', 'el martes', 'el miércoles', 'el jueves', 'el viernes', 'el sábado'];
+
+  // Lluvia y sol mientras la ropa está colgada si la lavadora se pone en «desde». null si la previsión no llega.
+  function valorarClima(h, desde) {
+    var ini = desde + TENDER_H * HORA_MS, fin = ini + COLGADA_H * HORA_MS;
+    var r = { prob: 0, mm: 0, sol: 0, lluviaEn: null, horas: 0 };
+    for (var i = 0; i < h.time.length; i++) {
+      var t = h.time[i] * 1000;
+      if (t + HORA_MS <= ini || t >= fin) continue;
+      var p = Number(h.precipitation_probability[i]) || 0, m = Number(h.precipitation[i]) || 0;
+      r.horas++;
+      r.prob = Math.max(r.prob, p);
+      r.mm += m;
+      r.sol += (Number(h.sunshine_duration[i]) || 0) / 3600;
+      if (r.lluviaEn === null && (p >= 50 || m >= 0.3)) r.lluviaEn = t;
+    }
+    if (r.horas < COLGADA_H * 0.75) return null;
+    r.nivel = r.prob >= 60 || r.mm >= 1 ? 'lluvia' : r.prob < 30 && r.mm < 0.2 && r.sol >= 3 ? 'bueno' : 'regular';
+    if (r.nivel !== 'bueno' && r.lluviaEn === null) {   // para decir cuándo: la hora con más probabilidad
+      for (var j = 0; j < h.time.length; j++) {
+        var tj = h.time[j] * 1000;
+        if (tj + HORA_MS > ini && tj < fin && Number(h.precipitation_probability[j]) === r.prob && r.prob >= 30) { r.lluviaEn = tj; break; }
+      }
+    }
+    return r;
+  }
+
+  function diaClima(t, ahora) {
+    var a = new Date(ahora); a.setHours(0, 0, 0, 0);
+    var d = Math.floor((t - a.getTime()) / 86400000), hh = new Date(t).getHours();
+    var franja = hh < 7 ? 'de madrugada' : hh < 13 ? 'por la mañana' : hh < 21 ? 'por la tarde' : 'por la noche';
+    if (d <= 0) return hh < 7 ? 'esta madrugada' : hh < 13 ? 'esta mañana' : hh < 21 ? 'esta tarde' : 'esta noche';
+    return (d === 1 ? 'mañana' : DIAS[new Date(t).getDay()]) + ' ' + franja;
+  }
+
+  // Consejo para una lavadora puesta ahora: { nivel, texto, factor, mejor } o null (sin previsión: como siempre).
+  // libres: { salon: bool, carmen: bool } (qué tendederos están libres; sin dato, los dos).
+  function consejoClima(h, ahora, libres) {
+    libres = libres || {};
+    var fuera = libres[FUERA] !== false, dentro = libres[DENTRO] !== false;
+    if (!h || !h.time) return null;
+    var v = valorarClima(h, ahora);
+    if (!v) return null;
+    var mejor = null;
+    if (v.nivel !== 'bueno') {
+      for (var d = 1; d <= 3 && !mejor; d++) {
+        var x = new Date(ahora); x.setDate(x.getDate() + d); x.setHours(10, 0, 0, 0);
+        var w = valorarClima(h, x.getTime());
+        if (w && w.nivel === 'bueno') mejor = x.getTime();
+      }
+    }
+    var cuandoMejor = mejor ? (Math.floor((mejor - new Date(ahora).setHours(0, 0, 0, 0)) / 86400000) === 1 ? 'mañana' : DIAS[new Date(mejor).getDay()]) : '';
+    var texto, factor = 1, cuandoLluvia = diaClima(v.lluviaEn || ahora, ahora) + ' (' + v.prob + ' %)';
+    if (v.nivel === 'bueno') {
+      // Con sol, lo bueno es tender fuera. Si solo queda el de dentro, el tiempo apenas cambia nada.
+      texto = fuera ? '☀️' : '☀️ Buen tiempo, aunque el tendedero de fuera está ocupado';
+      factor = fuera ? 1.3 : 1;
+    } else if (v.nivel === 'lluvia') {
+      if (dentro) { texto = '🌧️ Lluvia ' + cuandoLluvia + ': tiende dentro (' + NOMBRE_DENTRO + ')'; factor = 0.8; }
+      else { texto = '🌧️ Lluvia ' + cuandoLluvia + ' y solo está libre el de fuera'; factor = 0.5; }
+      texto += mejor ? ' · al sol, mejor ' + cuandoMejor : dentro ? '' : ': mejor esperar';
+    } else {
+      texto = v.prob >= 30 ? '🌦️ Puede llover ' + cuandoLluvia + (dentro ? ': mejor dentro' : '') : '☁️ Sin lluvia, pero poco sol';
+      if (mejor) texto += ' · al sol, mejor ' + cuandoMejor;
+    }
+    return { nivel: v.nivel, texto: texto, factor: factor, mejor: mejor };
+  }
+
+  // Al tender («Sacar y tender»): dónde conviene, según lo que haga las próximas 24 h.
+  function consejoTender(h, ahora) {
+    if (!h || !h.time) return '';
+    var v = valorarClima(h, ahora - TENDER_H * HORA_MS);
+    if (!v) return '';
+    if (v.nivel === 'bueno') return '☀️';
+    if (v.nivel === 'lluvia' || v.prob >= 30) return (v.nivel === 'lluvia' ? '🌧️ Lluvia ' : '🌦️ Puede llover ') +
+      diaClima(v.lluviaEn || ahora, ahora) + ' (' + v.prob + ' %): mejor dentro (' + NOMBRE_DENTRO + ').';
+    return '';
+  }
+
+  // Ropa colgada fuera: aviso si va a llover antes de destenderla («hasta»).
+  function avisoFuera(h, ahora, hasta) {
+    if (!h || !h.time) return '';
+    for (var i = 0; i < h.time.length; i++) {
+      var t = h.time[i] * 1000;
+      if (t + HORA_MS <= ahora || t >= hasta) continue;
+      if ((Number(h.precipitation_probability[i]) || 0) >= 50 || (Number(h.precipitation[i]) || 0) >= 0.3)
+        return '🌧️ lluvia ' + diaClima(Math.max(t, ahora), ahora) + ': está fuera';
+    }
+    return '';
+  }
+
+  // Sube o baja la prioridad (r) de la tarea según el consejo. Con buen tiempo y a partir de medio plazo, ya «toca».
+  function ajustarPorClima(t, c) {
+    if (!c || CLIMA_TAREAS.indexOf(t.id) < 0) return t;
+    var r = t.r * c.factor;
+    if (c.nivel === 'bueno' && t.r >= 0.5) r = Math.max(r, 0.75);
+    var x = {}; for (var k in t) x[k] = t[k];
+    x.r = r; x.clima = c.texto;
+    return x;
+  }
+
+  // ---------- Aire: humo, calima y polen (Jesús, 11 dic 2026) ----------
+  // Previsión de calidad del aire de Open-Meteo (CAMS Europa, gratis, sin clave; solo Ávila capital).
+  // El humo de incendios se ve en PM2.5 y monóxido de carbono, no en el índice general: en los incendios de agosto
+  // de 2025 en Ávila el índice europeo no pasó de 55 (en verano lo manda el ozono), pero PM2.5 llegó a 42 µg/m³
+  // (lo normal, 6–7) y CO a 340 µg/m³ (lo normal, 120). Calima: polvo sahariano. Polen: gramíneas y olivo.
+  var AIRE_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=40.66&longitude=-4.70' +
+    '&hourly=pm2_5,pm10,dust,carbon_monoxide,grass_pollen,olive_pollen&timezone=Europe%2FMadrid&past_days=1&forecast_days=5&timeformat=unixtime';
+  var HUMO_PM25 = 25, HUMO_CO = 200, PM25_MALO = 25, CALIMA_POLVO = 50, POLEN_ALTO = 50;
+  // { malo: '' | 'humo' | 'calima' | 'contaminación', polen: bool } para la hora de «t»; null si no hay dato.
+  function aireEn(a, t) {
+    if (!a || !a.time) return null;
+    for (var i = 0; i < a.time.length; i++) {
+      var t0 = Number(a.time[i]) * 1000;
+      if (t0 <= t && t < t0 + HORA_MS) {
+        var pm = Number(a.pm2_5[i]) || 0, co = Number(a.carbon_monoxide[i]) || 0, polvo = Number(a.dust[i]) || 0;
+        var polen = Math.max(Number(a.grass_pollen && a.grass_pollen[i]) || 0, Number(a.olive_pollen && a.olive_pollen[i]) || 0);
+        return { malo: pm >= HUMO_PM25 && co >= HUMO_CO ? 'humo' : polvo >= CALIMA_POLVO ? 'calima' : pm >= PM25_MALO ? 'contaminación' : '',
+                 polen: polen >= POLEN_ALTO, pm: Math.max(pm, Number(a.pm10 && a.pm10[i]) || 0) };
+      }
+    }
+    return null;
+  }
+  var ICONO_AIRE = { humo: '🔥', calima: '🌫️', 'contaminación': '🏭', 'viento fuerte': '💨' };
+  // Viento fuerte (simulaciones de tiempo extremo, 12 dic 2026): 40 km/h de media (ráfagas de ~70, como el aviso
+  // amarillo de la meseta). En Ávila pasa poquísimo (37 h en 2015–2025): ni ropa fuera ni ventanas abiertas de par en par.
+  var VIENTO_FUERTE = 40;
+  function aireTxt(x) { return !x ? '' : x.malo ? ' · ' + ICONO_AIRE[x.malo] + ' ' + x.malo : x.polen ? ' · 🌾 polen alto' : ''; }
+
+  // ---------- Avisos de la AEMET (los trae el servidor con la lista; Meseta de Ávila) ----------
+  // [{ nivel 2 amarillo | 3 naranja | 4 rojo, tipo, desde, hasta }] → «🟠 Viento · hoy 15:00–21:00»
+  var NIVEL_AVISO = { 2: '🟡', 3: '🟠', 4: '🔴' };
+  var AVISOS_TENDER = ['viento', 'lluvia', 'tormentas', 'nieve', 'lluvia e inundaciones', 'inundaciones'];
+  function textoAviso(av, ahora) {
+    var mismoDia = new Date(av.desde).toDateString() === new Date(av.hasta - 1).toDateString();
+    var tramo = (av.desde <= ahora ? 'hasta ' + diaDe(av.hasta - 1, ahora) + hhmm2(av.hasta, true) :
+      diaDe(av.desde, ahora) + (diaDe(av.desde, ahora) ? '' : 'hoy ') + hhmm2(av.desde) + '–' + (mismoDia ? '' : diaDe(av.hasta - 1, ahora)) + hhmm2(av.hasta, true));
+    return (NIVEL_AVISO[av.nivel] || '⚠️') + ' ' + av.tipo.charAt(0).toUpperCase() + av.tipo.slice(1) + ' · ' + tramo.trim();
+  }
+  // Las horas de fin de la AEMET acaban en «:59» (11:59:59): se redondean a la hora entera; medianoche como 24:00.
+  function hhmm2(t, fin) {
+    var d = new Date(t); if (fin && d.getMinutes() === 59) d = new Date(t + 60000);
+    if (fin && d.getHours() === 0 && d.getMinutes() === 0) return '24:00';
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  // Aviso de lluvia, tormenta, viento o nieve que pilla la ropa tendida fuera entre «desde» y «hasta» (o null).
+  function avisoTender(avisos, desde, hasta) {
+    for (var i = 0; i < (avisos || []).length; i++) {
+      var av = avisos[i];
+      if (AVISOS_TENDER.indexOf(av.tipo) >= 0 && av.desde < hasta && av.hasta > desde) return av;
+    }
+    return null;
+  }
+
+  // ---------- Secado de la ropa y mejor hora para la lavadora (Jesús, 11 dic 2026) ----------
+  // Lo grande va fuera mientras llegue a secar, tarde lo que tarde (Jesús, 11 dic 2026): se mira hasta 96 h (la previsión).
+  // Ritmo de secado por hora (1 = seca): lo que el aire puede llevarse (déficit de presión de vapor, kPa), más con
+  // viento, más el sol. «Seca» = seca TODA la colada, también lo último: toallas, vaqueros, sudaderas y lo que queda
+  // a la sombra de otras prendas (Jesús, 11 dic 2026). Los tiempos publicados (verano fuera 1–3 h, invierno con sol
+  // 4–6 h) son de prendas finas; la colada entera tarda unas el doble (SECADO_*). Con eso:
+  //   fuera, verano con sol (30 °C, 30 %, 11 km/h, 800 W/m²) ≈ 3 h · invierno con sol (8 °C, 70 %) ≈ 10 h → no acaba de día
+  //   dentro (hab. Carmen, sin corriente): ≈ 24 h en invierno (19 °C, 55 %) y ≈ 14 h en verano (24 °C, 45 %)
+  // A ajustar con lo que pase de verdad.
+  // Bajo cero también seca: el agua se hiela y el hielo pasa a vapor sin derretirse (sublimación). Va algo más lento
+  // (el aire admite menos vapor sobre hielo y sublimar gasta un 13 % más de energía), pero con sol y aire seco, como
+  // en los días de helada de Ávila, seca. Lo que no seca es la niebla (aire saturado): ahí no avanza.
+  // Fuera no vale si llueve, hay humo / calima o un aviso de la AEMET (lluvia, viento…) antes de que seque.
+  var LAVADO_H = 2, SECADO_MAX_H = 96, DENTRO_INV = [19, 55], DENTRO_VER = [24, 45], SECADO_FUERA = 0.8, SECADO_DENTRO = 0.7;
+  function presionSat(temp) { return 0.6108 * Math.exp(17.27 * temp / (temp + 237.3)); }          // sobre agua, kPa
+  function presionSatHielo(temp) { return 0.6112 * Math.exp(22.46 * temp / (272.62 + temp)); }   // sobre hielo, kPa
+  // Lo que el aire puede llevarse (kPa). La humedad relativa de la previsión es sobre agua; bajo cero la ropa es hielo.
+  function deficitVapor(temp, hr) {
+    var e = presionSat(temp) * hr / 100;
+    return Math.max(0, (temp < 0 ? presionSatHielo(temp) : presionSat(temp)) - e);
+  }
+  function ritmoFuera(x) {
+    var r = deficitVapor(x.temp, x.hr) * (0.06 + 0.0184 * x.viento / 3.6) + 0.2 * (x.rad || 0) / 1000;
+    if (x.hr >= 97 && !(x.rad > 50)) r = 0;     // niebla o aire saturado sin sol: no seca
+    return SECADO_FUERA * r * (x.temp < 0 ? 0.88 : 1);
+  }
+  function ritmoDentro(verano) { var d = verano ? DENTRO_VER : DENTRO_INV; return SECADO_DENTRO * deficitVapor(d[0], d[1]) * 0.06; }
+  function horasClima(h, desde, hasta) {
+    var r = [];
+    for (var i = 0; i < h.time.length; i++) {
+      var t = Number(h.time[i]) * 1000;
+      if (t + HORA_MS <= desde || t >= hasta) continue;
+      var x = horaClima(h, i);
+      x.hr = Number(h.relative_humidity_2m[i]); x.rad = Number(h.shortwave_radiation[i]) || 0;
+      if (isNaN(x.temp) || isNaN(x.hr)) return null;
+      r.push(x);
+    }
+    return r;
+  }
+  // Hora a la que seca la ropa tendida en «t» (fuera o dentro), o null (llueve / humo antes, o no llega la previsión).
+  // «aj»: multiplica el tiempo (el ajuste aprendido de «¿Estaba todo seco?»; 1 = como el modelo).
+  function secaA(h, a, t, fuera, avisos, aj) {
+    aj = aj > 0 ? aj : 1;
+    var hs = horasClima(h, t, t + SECADO_MAX_H * HORA_MS);
+    if (!hs || !hs.length) return null;
+    var verano = Math.max.apply(null, hs.slice(0, 24).map(function (x) { return x.temp; })) > 22;
+    var hecho = 0;
+    for (var i = 0; i < hs.length; i++) {
+      var x = hs[i], ini = Math.max(t, x.t), parte = (x.t + HORA_MS - ini) / HORA_MS;
+      if (fuera) {
+        if (x.mm >= 0.1 || x.prob >= 60 || x.viento >= VIENTO_FUERTE) return null;
+        var ai = aireEn(a, x.t); if (ai && (ai.malo === 'humo' || ai.malo === 'calima')) return null;
+      }
+      var r = (fuera ? ritmoFuera(x) : ritmoDentro(verano)) / aj;
+      if (hecho + r * parte >= 1) {
+        var fin = ini + (1 - hecho) / r * HORA_MS;
+        return fuera && avisoTender(avisos, t, fin) ? null : fin;   // aviso AEMET (lluvia, viento…) mientras está fuera
+      }
+      hecho += r * parte;
+    }
+    return null;
+  }
+  // Cómo tendéis (Jesús, 11 dic 2026): lo grande, siempre fuera; lo pequeño (ropa interior…), dentro, que seca antes.
+  // Si lo grande tiene que ir dentro (salón ocupado, lluvia, humo, aviso), calefactor de 2 kW encendido desde que se
+  // tiende, puerta cerrada y ventana abierta; se apaga al secar o a las 8:00. Tres sitios, cada uno con su ajuste aprendido:
+  //   fuera (salón) · dentro (solo lo pequeño: la mitad que la colada entera) · calefactor (todo dentro: ≈ 10 h)
+  var PEQUENA = 2, CALEFACTOR_H = 10, HORA_NORMAL_DESDE = 8, HORA_NORMAL_HASTA = 22;
+  function secaEn(h, a, t, sitio, avisos, ajuste) {
+    ajuste = ajuste || {};
+    if (sitio === 'calefactor') return t + (ajuste.calefactorH || CALEFACTOR_H) * HORA_MS;   // encendido desde que se tiende (lo aprendido al apagarlo)
+    if (sitio === 'dentro') return secaA(h, a, t, false, null, (ajuste.dentro || 1) / PEQUENA);
+    var f = secaA(h, a, t, true, avisos, ajuste.fuera || 1);
+    // Seca de noche: se queda tendida hasta las 8:00, y hasta entonces no puede llover ni haber humo, calima o aviso.
+    if (f !== null && horaNormal(f) > f && !limpioFuera(h, a, f, horaNormal(f), avisos)) return null;
+    return f;
+  }
+  function limpioFuera(h, a, desde, hasta, avisos) {
+    var hs = horasClima(h, desde, hasta) || [];
+    for (var i = 0; i < hs.length; i++) {
+      if (hs[i].mm >= 0.1 || hs[i].prob >= 60 || hs[i].viento >= VIENTO_FUERTE) return false;
+      var ai = aireEn(a, hs[i].t); if (ai && (ai.malo === 'humo' || ai.malo === 'calima')) return false;
+    }
+    return !avisoTender(avisos, desde, hasta);
+  }
+  // Nada a deshoras: si toca de madrugada o de noche (antes de las 8 o desde las 22), a las 8:00 siguientes.
+  function horaNormal(t) {
+    var d = new Date(t), hh = d.getHours();
+    if (hh >= HORA_NORMAL_HASTA) { d.setDate(d.getDate() + 1); d.setHours(HORA_NORMAL_DESDE, 0, 0, 0); }
+    else if (hh < HORA_NORMAL_DESDE) d.setHours(HORA_NORMAL_DESDE, 0, 0, 0);
+    return d.getTime();
+  }
+  // Mejor rango para poner la lavadora (franja 8–20, como la tarea) y dónde tender lo grande, en las próximas 36 h:
+  // lo mejor es que lo grande seque fuera en 8 h o menos. El primer rango así es la recomendación. Si no hay, ponla ya:
+  // fuera si llega a secar (aunque tarde), y si no puede ir fuera, dentro con el calefactor.
+  // { desde, hasta (inicio de la última hora buena), fuera, seca, motivo } o null.
+  var SECADO_BUENO_H = 8;
+  function motivoDentro(h, a, avisos, t) {
+    var avT = avisoTender(avisos, t, t + 24 * HORA_MS);
+    if (avT) return (NIVEL_AVISO[avT.nivel] || '⚠️') + ' ' + avT.tipo;
+    for (var u = t; u < t + 24 * HORA_MS; u += HORA_MS) { var x = aireEn(a, u); if (x && (x.malo === 'humo' || x.malo === 'calima')) return ICONO_AIRE[x.malo] + ' ' + x.malo; }
+    var hs = horasClima(h, t, t + 24 * HORA_MS) || [];
+    if (hs.some(function (x) { return x.mm >= 0.1 || x.prob >= 60; })) return '🌧️ lluvia';
+    return hs.some(function (x) { return x.viento >= VIENTO_FUERTE; }) ? '💨 viento' : 'fuera no seca';
+  }
+  // Dónde va una colada que se tiende a la hora «tender», con los tendederos libres desde L.salon / L.carmen (ms;
+  // Infinity = ocupado sin fecha). Lo grande, fuera si seca; si no, todo dentro con el calefactor.
+  // → { fuera, sitios ('salon' | 'salon+carmen' | 'carmen'), seca (lo grande), secaPeq, buena (fuera en ≤ 8 h), motivo } | null
+  // Tipo de colada (12 dic 2026): las toallas tardan más; sábanas y toallas van enteras a un sitio (no hay «pequeña»).
+  var TIPO_SECADO = { ropa: 1, toallas: 1.5, sabanas: 0.9 }, REPASO = 0.35, OLVIDADA_H = 2;
+  function ajusteTipo(aj, tipo, k2) {
+    aj = aj || {}; var k = (TIPO_SECADO[tipo] || 1) * (k2 || 1);
+    return { fuera: (aj.fuera || 1) * k, dentro: (aj.dentro || 1) * k, calefactor: aj.calefactor || 1, calefactorH: aj.calefactorH };
+  }
+  function cargaEn(h, a, tender, L, avisos, ajuste, tenderMin, tipo) {
+    var empieza = tender + (tenderMin || 0) * 60000;
+    ajuste = ajusteTipo(ajuste, tipo);
+    var fOk = L.salon <= tender, dOk = L.carmen <= tender, reparte = !tipo || tipo === 'ropa';
+    if (!fOk && !dOk) return null;
+    var f = fOk ? secaEn(h, a, empieza, 'fuera', avisos, ajuste) : null;
+    if (f !== null) return { fuera: true, sitios: dOk && reparte ? 'salon+carmen' : 'salon', seca: f,
+      secaPeq: dOk && reparte ? secaEn(h, a, empieza, 'dentro', avisos, ajuste) : null, buena: f - empieza <= SECADO_BUENO_H * HORA_MS, motivo: '' };
+    if (!dOk) return null;
+    return { fuera: false, sitios: 'carmen', seca: secaEn(h, a, empieza, 'calefactor', avisos, ajuste), secaPeq: null, buena: false,
+             motivo: fOk ? motivoDentro(h, a, avisos, empieza) : 'salón ocupado' };
+  }
+  // libres: { salon, carmen, lavadora } → false = ocupado; número = libre desde esa hora (ms); nada = libre ya.
+  function libresNum(libres) {
+    libres = libres || {};
+    function v(x) { return x === false ? Infinity : typeof x === 'number' ? x : 0; }
+    return { salon: v(libres[FUERA]), carmen: v(libres[DENTRO]), lavadora: v(libres.lavadora) };
+  }
+  // Regla (Jesús, 11 dic 2026): la ropa se tiende EN CUANTO acaba la lavadora; horas dentro coge olor y se arruga.
+  // Por eso solo se propone ponerla si acaba a una hora normal (de 8 a 22) y con un tendedero libre para entonces.
+  // Mejor rango para poner la lavadora en las próximas «horas» (36 por defecto), desde las 8 y acabando antes de las 22:
+  // el primer rango en que lo grande seca fuera en ≤ 8 h. Si no hay, la primera hora posible (fuera aunque tarde, o
+  // dentro con el calefactor). Cuenta lo que tarda la lavadora y tender, y cuándo se libera cada tendedero.
+  // opc: { lavadoH, tenderMin, horas }. → { desde, hasta, tender, fuera, sitios, seca, secaPeq, motivo } | null
+  function planLavadora(h, a, ahora, libres, avisos, ajuste, opc) {
+    if (!h || !h.time || !h.relative_humidity_2m || !h.shortwave_radiation) return null;
+    opc = opc || {};
+    var L = libresNum(libres), lav = (opc.lavadoH || LAVADO_H) * HORA_MS, horas = opc.horas || 37;
+    if (L.salon === Infinity && L.carmen === Infinity) return null;
+    var buenas = [], respaldo = null, base = Math.floor(ahora / HORA_MS) * HORA_MS;
+    for (var k = 0; k < horas; k++) {
+      var s = k === 0 ? ahora : base + k * HORA_MS, hh = new Date(s).getHours();
+      if (hh < 8 || horaNormal(s + lav) !== s + lav || s < L.lavadora) continue;   // acaba de noche: no
+      var c = cargaEn(h, a, s + lav, L, avisos, ajuste, opc.tenderMin);
+      if (c && c.buena) { c.desde = s; buenas.push(c); continue; }
+      if (buenas.length) break;   // se acabó el primer rango bueno
+      if (c && !respaldo) { c.desde = s; respaldo = c; }
+    }
+    var p = buenas.length ? buenas[0] : respaldo;
+    if (!p) return null;
+    p.hasta = buenas.length ? buenas[buenas.length - 1].desde : p.desde;
+    p.tender = p.desde + lav;
+    return p;
+  }
+  // Marca los tendederos que ocupa una colada hasta que se destienda (seca, a una hora normal).
+  function ocupar(L, c, tender) {
+    var x = { salon: L.salon, carmen: L.carmen, lavadora: Math.max(L.lavadora, tender) };
+    if (/salon/.test(c.sitios)) x.salon = horaNormal(c.seca);
+    if (/carmen/.test(c.sitios)) x.carmen = horaNormal(c.sitios === 'carmen' ? c.seca : c.secaPeq || c.seca);
+    return x;
+  }
+  // Las próximas lavadoras, una detrás de otra (cada una ocupa la lavadora y sus tendederos), en las próximas 48 h.
+  function planColada(h, a, ahora, libres, avisos, ajuste, opc, n) {
+    opc = opc || {};
+    var L = libresNum(libres), lista = [], fin = ahora + 48 * HORA_MS, t0 = ahora;
+    for (var i = 0; i < (n || 3); i++) {
+      var o = {}; for (var kk in opc) o[kk] = opc[kk];
+      o.horas = Math.ceil((fin - t0) / HORA_MS);
+      if (o.horas < 1) break;
+      var p = planLavadora(h, a, t0, L, avisos, ajuste, o);
+      if (!p) break;
+      lista.push(p);
+      L = ocupar(L, p, p.tender);
+      t0 = Math.max(p.tender, L.lavadora);
+    }
+    return lista;
+  }
+  // Estado de la colada según el servidor: qué hay tendido, si hay una lavando, y cuándo queda libre cada cosa.
+  // → { libres: {salon, carmen, lavadora} (ms), lavando: hasta|0, porTender: bool, actual: carga de la que lava|null }
+  // La primera hora desde «ahora» a la que se puede poner una lavadora (desde las 8 y acabando antes de las 22).
+  function primerInicio(ahora, lav) {
+    var base = Math.floor(ahora / HORA_MS) * HORA_MS;
+    for (var k = 0; k < 48; k++) {
+      var s = k === 0 ? ahora : base + k * HORA_MS;
+      if (new Date(s).getHours() >= 8 && horaNormal(s + lav) === s + lav) return s;
+    }
+    return ahora;
+  }
+  // Estado de la colada según el servidor: tendederos (libre / queda sitio / lleno, y hasta cuándo), si hay una
+  // lavando o sin tender (u olvidada: más de 6 h → a lavar otra vez), y dónde irá la que hay.
+  // → { libres: {salon, carmen, lavadora} (ms), estados, seco, lavando, porTender, olvidada, horasOlvidada, actual }
+  function estadoColada(datos, h, a, ahora, avisos, ajuste) {
+    var L = { salon: 0, carmen: 0, lavadora: 0 }, est = { lavando: 0, porTender: false, olvidada: false, actual: null, seco: {}, estados: {} };
+    if (!datos) { est.libres = L; return est; }
+    var op = datos.colada || {}, et = datos.estadoTendederos || {}, tend = datos.tendederos || {};
+    function buscar(lista, id) { return (lista || []).filter(function (x) { return x.id === id; })[0]; }
+    [FUERA, DENTRO].forEach(function (sitio) {
+      var estado = et[sitio] || (tend[sitio] === false ? 'lleno' : 'libre');
+      est.estados[sitio] = estado;
+      var e = buscar(datos.esperas, 'destender-' + sitio), ta = buscar(datos.tareas, 'destender-' + sitio);
+      if (ta) est.seco[sitio] = true;
+      if (estado !== 'lleno') return;
+      if (e && !e.pospuesta) L[sitio] = e.hasta;
+      else if (ta) L[sitio] = ahora;          // seca: se destiende antes de tender otra
+      else L[sitio] = Infinity;               // lleno (a mano o pospuesta): hasta que digáis
+    });
+    var es = buscar(datos.esperas, 'sacar-ropa'), ta = buscar(datos.tareas, 'sacar-ropa');
+    var lav = (op.lavadoH || LAVADO_H) * HORA_MS;
+    if (es || ta) {
+      var sale;
+      if (es && !es.pospuesta) { est.lavando = es.hasta; sale = Math.max(es.hasta, ahora); }
+      else {
+        est.porTender = true; sale = ahora;
+        if (ta && ta.ref && ahora - ta.ref > OLVIDADA_H * HORA_MS) {   // olvidada: a lavar otra vez (a una hora buena)
+          est.olvidada = true; est.horasOlvidada = Math.floor((ahora - ta.ref) / HORA_MS);
+          est.relavar = primerInicio(ahora, lav); sale = est.relavar + lav;
+        }
+      }
+      L.lavadora = sale;   // se tiende en cuanto acaba
+      if (h && h.relative_humidity_2m) {
+        var c = cargaEn(h, a, sale, L, avisos, ajuste, op.tenderMin, op.tipo);
+        if (c) { c.tender = sale; est.actual = c; L = ocupar(L, c, sale); }
+      }
+    }
+    est.libres = L;
+    return est;
+  }
+
+
+
+  // «hacia las 17:00», «mañana hacia las 09:00», «el domingo hacia las 15:00» (redondeado a la hora).
+  function cuandoSeca(t, ahora) {
+    var r = new Date(t); if (r.getMinutes() >= 30) r.setHours(r.getHours() + 1); r.setMinutes(0, 0, 0);
+    var a = new Date(ahora); a.setHours(0, 0, 0, 0);
+    var d = Math.floor((r.getTime() - a.getTime()) / 86400000);
+    return (d <= 0 ? '' : d === 1 ? 'mañana ' : DIAS[r.getDay()] + ' ') + 'hacia las ' + hh00(r.getTime());
+  }
+  function diaDe(t, ahora) {
+    var a = new Date(ahora); a.setHours(0, 0, 0, 0);
+    var d = Math.floor((t - a.getTime()) / 86400000);
+    return d <= 0 ? '' : d === 1 ? 'mañana ' : DIAS[new Date(t).getDay()] + ' ';
+  }
+  // «🧺 Ponla ya → fuera, seca hacia las 17:00» · «🧺 Mejor mañana de 10:00 a 12:00 → fuera, seca mañana hacia las 18:00»
+  // Breve (12 dic 2026): cuándo ponerla, a qué hora está lista y cuándo seca. «11:57» · «mañana 08:00» · «dom 13:00»
+  function horaCorta(t, ahora) {
+    var d = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date(ahora).setHours(0, 0, 0, 0)) / 86400000), x = new Date(t);
+    return (d <= 0 ? '' : d === 1 ? 'mañana ' : DIAS_CORTOS[x.getDay()] + ' ') + ('0' + x.getHours()).slice(-2) + ':' + ('0' + x.getMinutes()).slice(-2);
+  }
+  function lineaLavadora(p, ahora) {   // «Ya · lista 11:57 · seca dom 13:00 ☀️»
+    var mismoDia = new Date(p.desde).toDateString() === new Date(p.tender).toDateString();
+    return (ahora >= p.desde - 5 * 60000 ? 'Ya' : horaCorta(p.desde, ahora).replace(/^./, function (c) { return c.toUpperCase(); })) +
+      ' · lista ' + (mismoDia ? horaCorta(p.tender, p.desde) : horaCorta(p.tender, ahora)) +
+      ' · seca ' + horaCorta(horaNormal(p.seca), ahora) + ' ' + (p.fuera ? '☀️' : '🏠');
+  }
+  function textoLavadora(p, ahora) { return p ? '🧺 ' + lineaLavadora(p, ahora) : ''; }
+
+  // «Poner lavadora»: el texto del mejor momento y, si es ya, que suba; si es más tarde, que no apriete.
+  function ajustarLavadora(t, h, a, ahora, libres, avisos, ajuste, opc) {
+    if (CLIMA_TAREAS.indexOf(t.id) < 0) return t;
+    var p = planLavadora(h, a, ahora, libres, avisos, ajuste, opc);
+    if (!p) return t;
+    var x = {}; for (var k in t) x[k] = t[k];
+    x.clima = textoLavadora(p, ahora);
+    if (ahora >= p.desde - 5 * 60000) { if (t.r >= 0.5) x.r = Math.max(x.r, 0.75); }
+    else if (x.r < 1) x.r = Math.min(x.r, 0.7);
+    return x;
+  }
+  // Al tender («Sacar y tender»): dónde seca antes, en corto.
+  // Al tender: ☀️ si lo grande seca fuera en el día; si tarda, cuándo; si no puede ir fuera, dentro con el calefactor.
+  function consejoSecado(h, a, ahora, avisos, ajuste) {
+    if (!h || !h.relative_humidity_2m || !h.shortwave_radiation) return '';
+    var f = secaEn(h, a, ahora, 'fuera', avisos, ajuste);
+    if (f !== null) return f - ahora <= SECADO_BUENO_H * HORA_MS ? '☀️' : '☁️ Fuera seca ' + cuandoSeca(horaNormal(f), ahora) + '.';
+    var m = motivoDentro(h, a, avisos, ahora);
+    m = m === 'fuera no seca' ? '🏠 Fuera no seca' : m.replace(/ (\S)/, function (x, c) { return ' ' + c.toUpperCase(); });
+    return m + ': lo grande, dentro.';
+  }
+  // Planes de «Destender» para el servidor: cuándo estará seca cada colada aún tendida, a una hora normal.
+  // Solo de las que aún esperan (las que ya tocan no se mueven). → ['destender-salon:tendida:desde:desde', …]
+  function planesDestender(datos, h, a, avisos, ajuste) {
+    if (!datos || !h || !h.relative_humidity_2m) return [];
+    var tipo = datos.colada && datos.colada.tipo;
+    return (datos.esperas || []).filter(function (e) { return /^destender-/.test(e.id) && e.disparo && !e.pospuesta; }).map(function (e) {
+      var sitio = e.id === 'destender-' + FUERA ? 'fuera' : datos.calefactor && !e.repaso ? 'calefactor' : 'dentro';
+      // Repaso («faltaba algo»): solo queda lo gordo y ya medio seco → un tercio del tiempo.
+      var seca = secaEn(h, a, e.disparo, sitio, avisos, ajusteTipo(ajuste, tipo, e.repaso ? REPASO : 1));
+      if (seca === null) return '';
+      var t = horaNormal(Math.max(seca, e.disparo + HORA_MS));
+      return e.id + ':' + e.disparo + ':' + t + ':' + t;
+    }).filter(Boolean).concat((datos.esperas || []).filter(function (e) { return e.id === 'calefactor-off' && e.disparo && !e.pospuesta; }).map(function (e) {
+      // Apagar el calefactor cuando la ropa esté seca (desde que se encendió), a una hora normal; el tope de las 8 lo pone el servidor.
+      var t = horaNormal(secaEn(h, a, e.disparo, 'calefactor', avisos, ajusteTipo(ajuste, tipo)));
+      return e.id + ':' + e.disparo + ':' + t + ':' + t;
+    }));
+  }
+
+
+
+  // «Ventilar la casa» (Jesús, 10 dic 2026): toda la casa, a diario, para los dos. Sin hora fija (11 dic 2026: fuera la
+  // regla de las 13:00): cada vuelta va de 09:00 a 09:00 y la hora la decide la previsión (cambio automático):
+  //  - De día (lo normal, con calefacción a 20 °C): la misión es no perder calor → la hora más templada del día
+  //    (09–20 h), con sol y sin lluvia, y abrir de par en par solo los minutos justos para renovar el aire una vez.
+  //  - De noche (si el día pasa de 27 °C fuera; unos 62 días al año, casi todos en julio y agosto, y en 2015–2025
+  //    ninguno con la noche por debajo de 12 °C: datos/clima-avila): la misión es bajar la casa todo lo posible
+  //    (meta 20–23 °C; en verano nunca ha bajado de 20–21 aun abierta toda la noche) → dejarla abierta toda la
+  //    noche (21:00–08:00) desde que fuera baje de 22 °C. Sin hora de cerrar: vale despierto, dormido o fuera (horarios cambiados en
+  //    verano), y con todo abierto la casa nunca ha bajado de 20–21 °C (Jesús, 10 dic 2026). Si la noche no baja de
+  //    22 °C, igual: toda la noche, desde que baje de 25 °C (con ese calor la casa está por encima: fuera sigue
+  //    enfriando), o si ni eso, desde la hora más fresca.
+  // Si se queda sin hacer, sale atrasada y sigue diciendo cuánto ventilar AHORA (el tiempo es lo importante).
+  // La página manda el plan (desde/hasta) al servidor con la lista: él decide el color y la racha con lo mismo.
+  var VENTILAR = 'ventilar', VENTILAR_VUELTA = 9, VENTILAR_HASTA = 20, NOCHE_DESDE = 21, NOCHE_HASTA = 8, CALOR_C = 22, BOCHORNO_C = 25;
+  var TARDE_CALOR_C = 27;   // con 22 entraban noches de 6–10 °C de mayo, septiembre y octubre (datos/clima-avila)
+  var DENTRO_C = 20, DENTRO_VERANO_C = 23;   // dentro: calefacción a 20 estando en casa; en verano, el tope de 20–23
+  // Minutos para renovar el aire, como Humidity Window (capturas de Jesús, 10 dic 2026: casa de 60 m² × 2,5 m = 150 m³,
+  // 3 ventanas al norte y 3 al sur, ventilación cruzada; su ejemplo: ΔT 9°, viento 4 km/h → 7 min).
+  // Caudal por m² de ventana abierta (ventilación natural, ASHRAE): q = √(q_tiro² + q_viento²)
+  //   tiro (diferencia de temperatura): Cd·√(2·g·h·ΔT/T) con Cd 0,65, h 0,6 m (media ventana), T 293 K
+  //   viento: Cv·v con Cv 0,3 y v en m/s
+  // t = volumen / (abertura · q). 0,7 m² de abertura eficaz: así sale su ejemplo.
+  // Tope de 45 min (sin viento y fuera como dentro casi no se mueve el aire) y mínimo de 3.
+  var CASA_M3 = 150, ABERTURA_M2 = 0.7, VENTILAR_MAX = 45, VENTILAR_MIN = 3;
+  function horaClima(h, i) {
+    return { t: Number(h.time[i]) * 1000, temp: Number(h.temperature_2m[i]), viento: Number(h.wind_speed_10m[i]) || 0,
+             prob: Number(h.precipitation_probability[i]) || 0, mm: Number(h.precipitation[i]) || 0,
+             sol: (Number(h.sunshine_duration[i]) || 0) / 60 };
+  }
+  function minutosVentilar(x, dentro) {
+    var dT = Math.abs((dentro === undefined ? DENTRO_C : dentro) - x.temp), v = Math.max(0, x.viento) / 3.6;
+    var tiro = 0.65 * Math.sqrt(2 * 9.81 * 0.6 * dT / 293), viento = 0.3 * v;
+    var q = Math.sqrt(tiro * tiro + viento * viento);
+    if (!(q > 0)) return VENTILAR_MAX;
+    return Math.max(VENTILAR_MIN, Math.min(VENTILAR_MAX, Math.round(CASA_M3 / (ABERTURA_M2 * q) / 60)));
+  }
+  function hh00(t) { return ('0' + new Date(t).getHours()).slice(-2) + ':00'; }
+  function fueraTxt(x) {
+    var cielo = x.prob >= 50 || x.mm >= 0.3 ? '🌧️ ' + x.prob + ' %' : x.sol >= 30 ? '☀️' : x.prob >= 30 ? '🌦️ ' + x.prob + ' %' : '☁️';
+    return 'fuera ' + Math.round(x.temp) + ' °C ' + cielo + ' · viento ' + Math.round(x.viento) + ' km/h';
+  }
+  // Inicio de la vuelta en curso: hoy a las 09:00, o ayer si aún no son.
+  function vueltaVentilar(ahora) {
+    var c = new Date(ahora); c.setHours(VENTILAR_VUELTA, 0, 0, 0);
+    var t = c.getTime();
+    if (ahora < t) { c.setDate(c.getDate() - 1); t = c.getTime(); }
+    return t;
+  }
+  // Plan de la vuelta: { modo: 'dia'|'noche', c, desde, hasta, x (hora elegida o mínima), min, bochorno } o null sin previsión.
+  // «a»: previsión del aire (opcional). Con humo, calima o contaminación se busca otra hora; si no hay ninguna limpia,
+  // ventilar solo lo mínimo (3 min) a la menos mala, como este verano con los incendios.
+  function planVentilar(h, ahora, a) {
+    if (!h || !h.time || !h.temperature_2m) return null;
+    var c = vueltaVentilar(ahora), H = HORA_MS, tarde = [], noche = [];
+    for (var i = 0; i < h.time.length; i++) {
+      var x = horaClima(h, i);
+      if (isNaN(x.temp)) continue;
+      if (x.t >= c && x.t < c + (VENTILAR_HASTA - VENTILAR_VUELTA) * H) tarde.push(x);   // 09:00 → 20:00
+      else if (x.t >= c + (NOCHE_DESDE - VENTILAR_VUELTA) * H && x.t < c + (24 + NOCHE_HASTA - VENTILAR_VUELTA) * H) noche.push(x);   // 21:00 → 08:00
+    }
+    if (!tarde.length) return null;
+    var maxT = Math.max.apply(null, tarde.map(function (x) { return x.temp; }));
+    if (maxT > TARDE_CALOR_C && noche.length) {
+      var minima = noche.reduce(function (a, x) { return x.temp < a.temp ? x : a; });
+      var malo = function (x) { var ai = aireEn(a, x.t); return ai && ai.malo ? ai.malo : x.viento >= VIENTO_FUERTE ? 'viento fuerte' : ''; };
+      var limpias = noche.filter(function (x) { return !malo(x); });
+      var cerrado = function () {                                        // noche con humo / calima: cerrado
+        // 3 min a la hora con menos partículas (no a la más fresca: en el incendio del Tiétar, jul 2026, la más fresca
+        // era la de más humo). Con poca diferencia (±10 %), la más fresca.
+        var pmDe = function (x) { var ai = aireEn(a, x.t); return ai ? ai.pm : 0; }, menos = Math.min.apply(null, noche.map(pmDe));
+        var elegida = noche.filter(function (x) { return pmDe(x) <= menos * 1.1 + 1; }).reduce(function (m, x) { return x.temp < m.temp ? x : m; });
+        var males = noche.map(malo);
+        var peor = ['humo', 'calima', 'contaminación', 'viento fuerte'].filter(function (m) { return males.indexOf(m) >= 0; })[0];   // lo más grave
+        return { modo: 'noche', c: c, desde: elegida.t, hasta: elegida.t + H, x: elegida, min: VENTILAR_MIN, aire: peor || 'humo' };
+      };
+      if (!limpias.length) return cerrado();
+      function primera(lim) { for (var k = 0; k < limpias.length; k++) if (limpias[k].temp < lim) return limpias[k]; return null; }
+      var ini = primera(CALOR_C), bochorno = !ini;
+      if (!ini) ini = primera(BOCHORNO_C) || minima;                    // no baja de 22: desde que baje de 25, o la más fresca
+      var hasta = noche[noche.length - 1].t + H, humo = '';              // toda la noche, hasta las 08:00…
+      noche.forEach(function (x) {                                       // …o hasta que llegue el humo (agosto de 2025)
+        if (!humo && x.t > ini.t && malo(x)) { hasta = x.t; humo = malo(x); }
+      });
+      if (humo && hasta - ini.t < 3 * H) return cerrado();               // abrir 1–2 h de madrugada no es práctico (Jesús)
+      return { modo: 'noche', c: c, desde: ini.t, hasta: hasta, x: minima, min: Math.round((hasta - ini.t) / 60000), bochorno: bochorno, cierra: humo };
+    }
+    var mejor = null, nota = -1e9;
+    tarde.forEach(function (x) {
+      var ai = aireEn(a, x.t);
+      var n = x.temp + Math.min(x.sol, 60) / 20 - x.prob / 10 - x.mm * 10 - Math.max(0, x.viento - 20) / 5 -
+        (ai && ai.malo ? 30 : 0) - (x.viento >= VIENTO_FUERTE ? 30 : 0) - (ai && ai.polen ? 2 : 0);
+      if (n > nota + 0.01) { nota = n; mejor = x; }
+    });
+    var am = aireEn(a, mejor.t);
+    if (!(am && am.malo) && mejor.viento >= VIENTO_FUERTE) am = { malo: 'viento fuerte' };   // todo el día con viento fuerte
+    if (am && am.malo) return { modo: 'dia', c: c, desde: mejor.t, hasta: c + (VENTILAR_HASTA - VENTILAR_VUELTA) * H, x: mejor,
+                                min: VENTILAR_MIN, aire: am.malo };
+    return { modo: 'dia', c: c, desde: mejor.t, hasta: c + (VENTILAR_HASTA - VENTILAR_VUELTA) * H, x: mejor,
+             min: minutosVentilar(mejor, DENTRO_C) };
+  }
+  function horaDe(h, t) {
+    for (var i = 0; i < h.time.length; i++) { var x = horaClima(h, i); if (x.t <= t && t < x.t + HORA_MS && !isNaN(x.temp)) return x; }
+    return null;
+  }
+  // Lo que dice la tarea: { texto, min (minutos de ventilar), trabajo (minutos de una persona, para «Pendiente») }.
+  // Ropa tendida dentro (12 dic 2026): ventilar un poco más para sacar la humedad que suelta (+50 %, al menos 5 min).
+  function masPorRopa(m, ropa) { return ropa ? Math.min(VENTILAR_MAX, m + Math.max(5, Math.round(m * 0.5))) : m; }
+  function consejoVentilar(h, ahora, a, ropa) {
+    var c = consejoVentilar0(h, ahora, a, ropa);
+    if (c && ropa && c.ropa) c.texto += ' · 👕 por la ropa tendida';
+    return c;
+  }
+  function consejoVentilar0(h, ahora, a, ropa) {
+    var p = planVentilar(h, ahora, a);
+    if (!p) return null;
+    var dentro = p.modo === 'noche' ? DENTRO_VERANO_C : DENTRO_C, ya = horaDe(h, ahora) || p.x, m;
+    var aYa = aireEn(a, ahora), aPlan = aireEn(a, p.desde);
+    if (ahora >= p.hasta) {   // se ha pasado: atrasada, pero con su tiempo para ventilar ya
+      m = aYa && aYa.malo ? VENTILAR_MIN : masPorRopa(minutosVentilar(ya, dentro), ropa && p.modo === 'dia');
+      return { plan: p, min: m, trabajo: m, ropa: !(aYa && aYa.malo) && p.modo === 'dia', texto: '⚠️ Atrasada: ventila ahora ' + (aYa && aYa.malo ? 'solo ' : '') + m + ' min · ' + fueraTxt(ya) + aireTxt(aYa) };
+    }
+    if (p.aire) {             // ninguna hora limpia: lo mínimo, a la menos mala
+      return { plan: p, min: p.min, trabajo: p.min, texto: ICONO_AIRE[p.aire] + ' ' + p.aire.charAt(0).toUpperCase() + p.aire.slice(1) +
+        (p.modo === 'noche' ? ' esta noche' : ' todo el día') + ': deja cerrado; ventila solo ' + p.min + ' min ' +
+        (ahora >= p.desde ? 'ahora' : 'a las ' + hh00(p.desde)) };
+    }
+    if (p.modo === 'dia') {
+      if (ahora >= p.desde) {
+        m = aYa && aYa.malo ? VENTILAR_MIN : masPorRopa(minutosVentilar(ya, dentro), ropa);
+        return { plan: p, min: m, trabajo: m, ropa: !(aYa && aYa.malo), texto: '🌬️ Ahora, ' + (aYa && aYa.malo ? 'solo ' : '') + m + ' min · ' + fueraTxt(ya) + aireTxt(aYa) };
+      }
+      m = masPorRopa(p.min, ropa);
+      return { plan: p, min: m, trabajo: m, ropa: true, texto: '🌬️ A las ' + hh00(p.desde) + ', ' + m + ' min · ' + fueraTxt(p.x) + aireTxt(aPlan) };
+    }
+    var cierra = p.cierra ? ' y cierra a las ' + hh00(p.hasta) + ' (' + ICONO_AIRE[p.cierra] + ' ' + p.cierra + ')' : '';
+    var txt = ahora >= p.desde ? '🌙 Abre ya' + (cierra || ' y deja la casa abierta toda la noche') + ' · ' + fueraTxt(ya) + ' · mínima ' + Math.round(p.x.temp) + ' °C' + aireTxt(aYa)
+      : '🌙 ' + (p.bochorno ? 'Noche de bochorno' : 'Calor') + ': ' + (cierra ? 'abre a las ' + hh00(p.desde) + cierra
+        : 'deja la casa abierta toda la noche, desde las ' + hh00(p.desde)) + ' · mínima ' + Math.round(p.x.temp) + ' °C' + aireTxt(aPlan);
+    return { plan: p, min: p.min, trabajo: 2, texto: txt };   // abrir de noche: 2 min de trabajo, el resto solo esperar
+  }
+  // Parámetro «plan» para el servidor: «ventilar:vuelta:desde:hasta» (ms). '' sin previsión.
+  function planParaServidor(h, ahora, a) {
+    var p = planVentilar(h, ahora, a);
+    return p ? VENTILAR + ':' + p.c + ':' + p.desde + ':' + p.hasta : '';
+  }
+  // Pone en la tarea el consejo y los minutos. Hasta su hora no aprieta (verde), aunque el servidor aún no tenga el plan.
+  function ajustarVentilar(t, h, ahora, a, ropa) {
+    if (t.id !== VENTILAR || t.hechaHoy) return t;
+    var c = consejoVentilar(h, ahora, a, ropa);
+    if (!c) return t;
+    var x = {}; for (var k in t) x[k] = t[k];
+    x.clima = c.texto; x.min = String(c.trabajo); x.minMax = c.trabajo;
+    if (ahora < c.plan.desde) x.r = Math.min(t.r, 0.5);
+    return x;
+  }
+  // </clima>
+
+  var aire = null;    // previsión del aire (humo, calima, polen); null si no hay: la app sigue igual
+  function cargarAire() {
+    try {
+      var g = JSON.parse(guardado('aire') || 'null');
+      if (g && g.h && Date.now() - g.t < 3 * HORA_MS) { aire = g.h; return; }
+    } catch (e) {}
+    if (!window.fetch) return;
+    fetch(AIRE_URL).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.hourly || !j.hourly.time) return;
+      aire = j.hourly;
+      guardar('aire', JSON.stringify({ t: Date.now(), h: aire }));
+      pintar();
+    }).catch(function () {});
+  }
+  var clima = null;   // previsión horaria de Open-Meteo; null si no hay (sin conexión, falla…): la app sigue igual
+  function cargarClima() {
+    try {
+      var g = JSON.parse(guardado('clima') || 'null');
+      if (g && g.h && g.h.relative_humidity_2m && Date.now() - g.t < 3 * HORA_MS) { clima = g.h; return; }
+    } catch (e) {}
+    if (!window.fetch) return;
+    fetch(CLIMA_URL).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.hourly || !j.hourly.time) return;
+      clima = j.hourly;
+      guardar('clima', JSON.stringify({ t: Date.now(), h: clima }));
+      pintar();
+    }).catch(function () {});
+  }
+
+  // ---------- pintar ----------
+  function color(r) { return r >= 2 ? 'muymal' : r >= 1 ? 'mal' : r >= 0.75 ? 'aviso' : 'ok'; }
+
+  function hace(ms) {
+    var min = Math.floor(ms / 60000);
+    if (min < 1) return 'ahora';
+    if (min < 60) return min + ' min';
+    var h = Math.floor(min / 60);
+    if (h < 24) return h + ' h';
+    var d = Math.floor(h / 24);
+    return d < 3 && h % 24 ? d + ' d ' + (h % 24) + ' h' : d + ' d';
+  }
+
+  function hhmm(ts) { var d = new Date(ts); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+
+  function cuando(ts) {
+    var d = new Date(ts), hoy = new Date(Date.now() + desfase);
+    if (d.toDateString() === hoy.toDateString()) return 'hoy ' + hhmm(ts);
+    if (d.toDateString() === new Date(hoy.getTime() - DIA).toDateString()) return 'ayer ' + hhmm(ts);
+    if (d.toDateString() === new Date(hoy.getTime() + DIA).toDateString()) return 'mañana ' + hhmm(ts);
+    return d.getDate() + '/' + (d.getMonth() + 1) + ' ' + hhmm(ts);
+  }
+
+  var ICONOS = { comida: '🍽️', lavavajillas: '▶️', lavadora: '🧺' };
+  var TIEMPOS = [5, 15, 30, 60];
+  var filtroMin = 0;   // «¿Cuánto tiempo tienes?»: 0 = sin filtro
+
+  function fmtMin(n) { return n < 60 ? n + "'" : Math.floor(n / 60) + ' h' + (n % 60 ? ' ' + (n % 60) + "'" : ''); }
+  function toca(t) { return t.tipo === 'diaria' ? !t.hechaHoy : t.tipo === 'tras' ? true : t.r >= 0.75; }
+
+  // Lo más urgente que quepa en «min» minutos (las tareas sin duración no entran).
+  function elegir(lista, min) {
+    var resto = min, sel = [];
+    lista.forEach(function (t) {
+      if (t.hechaHoy || !t.minMax || t.minMax > resto) return;
+      sel.push(t); resto -= t.minMax;
+    });
+    return sel;
+  }
+
+  function pintar() {
+    document.body.className = cfg.quien === 'panel' ? 'panel' : '';
+    $('bProgreso').hidden = cfg.quien === 'panel';
+    var yo = cfg.quien === 'panel' ? 'Panel' : cfg.quien || '—';
+    $('info').textContent = yo + ' · ' + hhmm(Date.now() + desfase) + (ultimoError ? ' · ⚠️ ' + ultimoError : '');
+    if (!datos) return;
+    var ahora = Date.now() + desfase;
+    var est = { libres: datos.tendederos };
+    try { est = estadoColada(datos, clima, aire, ahora, datos.avisos, datos.ajusteSecado); } catch (e) {}
+    var hayCocina = false;
+    $('rapidos').innerHTML = (datos.eventos || []).map(function (e) {
+      if (e.id === COLADA) return '<button class="rapido" data-hub="colada">🧺 Colada<small>' + esc(resumenColada(est, ahora)) + '</small></button>';
+      if (COCINA_EVENTOS.indexOf(e.id) >= 0) {
+        if (hayCocina) return '';
+        hayCocina = true;
+        return '<button class="rapido" data-hub="cocina">🍽️ Cocina<small>' + esc(resumenCocina(ahora)) + '</small></button>';
+      }
+      return '<button class="rapido" data-id="' + esc(e.id) + '">' + (ICONOS[e.id] || '•') + ' ' + esc(e.nombre) +
+        (e.ultima ? '<small>' + cuando(e.ultima) + '</small>' : '') + '</button>';
+    }).join('');
+    var sinAviso = enGAS && WEB_FUERA && urlBase && cfg.clave && cfg.quien && !quienTemporal ? '<a class="aviso" target="_top" href="' + esc(WEB_FUERA + '#' +
+      ['clave=' + encodeURIComponent(cfg.clave), 'quien=' + encodeURIComponent(cfg.quien), cfg.firma ? 'firma=' + cfg.firma : '', 'api=' + encodeURIComponent(urlBase)]
+        .filter(Boolean).join('&')) + '">✨ Abrir sin el aviso de Google ›</a>' : '';
+    $('avisos').innerHTML = sinAviso + (datos.viaje ? '<div data-viaje>✈️ De viaje desde ' + cuando(datos.viaje) + ' · todo en pausa. <b>¿Ya estáis?</b></div>' : '') + (datos.avisos || []).filter(function (av) { return av.hasta > ahora && av.desde < av.hasta; }).map(function (av) {
+      // Se toca y abre el aviso oficial de la AEMET (12 dic 2026).
+      var web = /^https:\/\/(www\.)?(aemet\.es|meteoalarm\.org)\//.test(av.web || '') ? av.web : 'https://www.aemet.es/es/eltiempo/prediccion/avisos';
+      return '<a class="aviso" href="' + esc(web) + '" target="_blank" rel="noopener">' + esc(textoAviso(av, ahora)) + ' ›</a>';
+    }).join('');
+    $('esperas').innerHTML = (datos.esperas || []).map(function (e) {
+      var ojo = '';
+      if (e.id === 'destender-' + FUERA) try { ojo = avisoFuera(clima, ahora, e.hasta); } catch (er) {}
+      return '<div class="espera' + (e.pospuesta ? ' pos' : '') + '" data-id="' + esc(e.id) + '">' + (e.pospuesta ? '⏸ ' : '⏳ ') +
+        (e.mia ? '🔒 ' : '') + esc(e.nombre) + (e.lugar ? ' (' + esc(e.lugar) + ')' : '') +
+        ' · ' + (e.pospuesta ? 'vuelve ' : '') + '<b>' + cuando(e.hasta) + '</b>' + (ojo ? ' · ' + esc(ojo) : '') + '</div>';
+    }).join('');
+    var consejo = null;
+    try { consejo = consejoClima(clima, ahora, datos.tendederos); } catch (e) {}
+    var lista = datos.tareas.map(function (t) {
+      var x = ajustarPorClima(t, consejo);
+      try { x = ajustarVentilar(x, clima, ahora, aire, ropaDentro()); } catch (e) {}
+      if (x.id === 'calefactor-on') x.clima = '🔌 Programa el enchufe ' + horasTxt(horasCalefactor()) + ' (hasta las ' + hhmm(ahora + horasCalefactor() * HORA_MS) + ')';
+      if (x.id === 'calefactor-off') x.clima = '¿Seca? Si no, 1 h más';
+      if (x.id === 'sacar-ropa' && x.ref && ahora - x.ref > OLVIDADA_H * HORA_MS) x.clima = '😷 Lleva ' + Math.floor((ahora - x.ref) / HORA_MS) + ' h: mejor vuelve a lavarla';
+      try { x = ajustarLavadora(x, clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, datos.colada); } catch (e) {}
+      return x;
+    }).sort(function (a, b) { return b.r - a.r || a.nombre.localeCompare(b.nombre); });
+    var pendiente = lista.filter(function (t) { return toca(t) && !t.opcional; }).reduce(function (s, t) { return s + (t.minMax || 0); }, 0);
+    var html = '<span>Pendiente: <b>' + fmtMin(pendiente) + '</b> · ¿Cuánto tiempo tienes?</span>' +
+      TIEMPOS.map(function (m) { return '<button class="chip' + (filtroMin === m ? ' on' : '') + '" data-min="' + m + '">' + fmtMin(m) + '</button>'; }).join('');
+    if (filtroMin) {
+      lista = elegir(lista, filtroMin);
+      var usado = lista.reduce(function (s, t) { return s + t.minMax; }, 0);
+      html += '<div class="resumen">' + (lista.length ? 'En ' + fmtMin(filtroMin) + ' te da tiempo a esto (' + fmtMin(usado) + '):' :
+        'En ' + fmtMin(filtroMin) + ' no cabe nada de lo pendiente.') + ' <button class="chip" data-min="0">✕ Ver todo</button></div>';
+    }
+    $('tiempo').innerHTML = html;
+    if (!lista.length) { $('lista').innerHTML = '<div class="vacio">Nada pendiente. 🎉</div>'; return; }
+    $('lista').innerHTML = lista.map(function (t) {
+      var det = [], txt;
+      if (t.tipo === 'tras') { txt = hace(ahora - t.ref); det.push('toca desde ' + cuando(t.ref)); }
+      else if (t.tipo === 'diaria') {
+        txt = t.hechaHoy ? (new Date(t.ultima).toDateString() === new Date(ahora).toDateString() ? '✓ hoy' : '✓') : 'hoy';
+        det.push(t.hechaHoy ? cuando(t.ultima) + (t.quien ? ' · ' + esc(t.quien) : '') : 'cada día');
+      } else {
+        txt = t.ultima ? hace(ahora - t.ultima) : 'nunca';
+        if (t.ultima) det.push(cuando(t.ultima) + (t.quien ? ' · ' + esc(t.quien) : ''));
+        det.push('cada ' + t.cada + ' d');
+      }
+      if (t.lugar) det.push(esc(t.lugar));
+      var dur = t.min ? '<span class="dur">⏱ ' + esc(String(t.min)) + "'</span>" : '';
+      return '<div class="t ' + color(t.r) + '" data-id="' + esc(t.id) + '"><div class="barra"></div>' +
+        '<div class="cuerpo"><div class="nombre">' + (t.mia ? '<span title="Solo tuya">🔒</span> ' : '') + esc(t.nombre) + dur + '</div><div class="det">' + det.join(' · ') + '</div>' +
+        (t.clima ? '<div class="det clima">' + esc(t.clima) + '</div>' : '') + '</div>' +
+        '<div class="hace">' + txt + '</div></div>';
+    }).join('');
+  }
+
+  // ---------- hojas (diálogos) ----------
+  function abrir(html) { $('hoja').innerHTML = html; $('velo').hidden = false; }
+  function cerrar() { $('velo').hidden = true; $('hoja').innerHTML = ''; pase = ''; }
+  $('velo').addEventListener('click', function (ev) { if (ev.target === $('velo') && cfg.clave && cfg.quien) cerrar(); });
+
+  function tarea(id) {
+    if (!datos) return null;
+    var grupos = [datos.tareas, datos.esperas || [], datos.eventos || [], datos.todas || []];
+    for (var g = 0; g < grupos.length; g++)
+      for (var i = 0; i < grupos[g].length; i++) if (grupos[g][i].id === id) return grupos[g][i];
+    return null;
+  }
+
+  // «¿Dónde la tiendes?|Salón=salon|Hab. Carmen=carmen» → { titulo, opciones: [[texto, valor]…] }
+  function leerPregunta(p) {
+    if (!p) return null;
+    var partes = String(p).split('|');
+    return { titulo: partes[0], opciones: partes.slice(1).map(function (o) { var i = o.indexOf('='); return [o.slice(0, i), o.slice(i + 1)]; }) };
+  }
+
+  // Medidas al ventilar (11 dic 2026, TEMPORAL): para comprobar si los minutos son los justos. Solo a Jesús (a Carmen le
+  // daría pereza) y todo opcional: dejar en blanco = como siempre. Van a la nota del Registro, en corto (30 letras):
+  // «20.5/55>19/48 7' r7 f9» = dentro antes 20,5 °C y 55 % → después 19 °C y 48 % · abiertas 7 min · recomendaba 7 · fuera 9 °C.
+  // Quitar (vaciar MEDIR_VENTILAR) cuando haya un par de semanas de datos.
+  var MEDIR_VENTILAR = ['Jesús'];
+  function formMedidas(rec) {
+    function par(id, ph) { return '<input id="' + id + '" type="number" inputmode="decimal" step="0.1" placeholder="' + ph + '" style="width:30%">'; }
+    return '<p class="det">📏 Para ajustar los minutos (opcional): lo que marcan los sensores de dentro.</p>' +
+      '<label>Antes de abrir</label><div class="fila" style="margin-top:0;flex-wrap:nowrap">' + par('mT1', '°C') + par('mH1', '%') + '</div>' +
+      '<label>Al cerrar</label><div class="fila" style="margin-top:0;flex-wrap:nowrap">' + par('mT2', '°C') + par('mH2', '%') + '</div>' +
+      '<label>Minutos abiertas</label><input id="mMin" type="number" inputmode="numeric" min="1" max="600"' + (rec ? ' value="' + rec + '"' : '') + '>';
+  }
+  function notaMedidas(rec, fuera) {
+    function v(id) { var x = $(id) && $(id).value.replace(',', '.').trim(); return x === '' || isNaN(Number(x)) ? '' : String(Math.round(Number(x) * 10) / 10); }
+    var t1 = v('mT1'), h1 = v('mH1'), t2 = v('mT2'), h2 = v('mH2'), m = v('mMin');
+    if (!t1 && !h1 && !t2 && !h2) return '';   // nada medido: como siempre
+    return (t1 + '/' + h1 + '>' + t2 + '/' + h2 + ' ' + (m ? m + "'" : '') + (rec ? ' r' + rec : '') + (fuera !== null ? ' f' + fuera : '')).slice(0, 30);
+  }
+
+  function preguntarHecha(id, quienYa) {
+    var t = tarea(id);
+    if (!t) { avisar('⚠️ No encuentro esa tarea'); return; }
+    var persona = quienYa || (PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '');
+    var preg = leerPregunta(t.pregunta);
+    var sub = t.pospuesta ? 'Pospuesta: vuelve ' + cuando(t.hasta) + '. ¿Ya está?' :
+      t.hasta ? 'Aún no toca: ' + cuando(t.hasta) + '. ¿Ya está?' :
+      t.ultima ? 'Última vez: ' + cuando(t.ultima) + (t.quien ? ' (' + esc(t.quien) + ')' : '') : '';
+    var pendiente = datos.tareas.some(function (x) { return x.id === id; });
+    var extra = '';
+    if (persona && t.pospuesta) extra = '<button class="grande" data-reanudar>▶ Que vuelva ya</button>';
+    else if (persona && pendiente && t.tipo !== 'evento' && !t.hechaHoy)
+      extra = (t.pos || 0) >= POSP_MAX ? '<button class="grande" disabled>⏸ Ya pospuesta ' + POSP_MAX + ' veces</button>' :
+        '<button class="grande" data-posponer>⏸ Posponer</button>';
+    var botones;
+    if (!persona) {
+      botones = PERSONAS.map(function (q) { return '<button class="grande prin" data-persona="' + esc(q) + '">' + esc(q) + '</button>'; }).join('');
+      sub = '¿Quién? ' + sub;
+    } else if (preg) {
+      sub = esc(preg.titulo);
+      if (id === 'sacar-ropa') {
+        try { var ct = consejoSecado(clima, aire, Date.now() + desfase, datos && datos.avisos, datos && datos.ajusteSecado) || consejoTender(clima, Date.now() + desfase); if (ct) sub += '<br>' + esc(ct); } catch (e) {}
+      }
+      var libres = (id === 'sacar-ropa' && datos && datos.tendederos) || {};   // tendedero aún con ropa: esa opción, no
+      var relavar = '';
+      if (id === 'sacar-ropa' && t.ref && Date.now() + desfase - t.ref > OLVIDADA_H * HORA_MS) {
+        var tp = (datos.colada && datos.colada.tipo) || 'ropa', lavMs = ((datos.colada && datos.colada.lavadoH) || LAVADO_H) * HORA_MS;
+        var ok = primerInicio(Date.now() + desfase, lavMs) <= Date.now() + desfase + 5 * 60000;
+        sub = '😷 Lleva ' + Math.floor((Date.now() + desfase - t.ref) / HORA_MS) + ' h: mejor vuelve a lavarla.<br>' + sub;
+        relavar = '<button class="grande prin" data-nota=">lavadora:' + tp + '"' + (ok ? '' : ' disabled') + '>🔁 La vuelvo a lavar' +
+          (ok ? '' : ' (acabaría de noche)') + '</button>';
+      }
+      if (id === 'calefactor-off') sub += '<br>Si no: enciéndelo 1 h más con el enchufe.';
+      botones = relavar + preg.opciones.map(function (o) {
+        var ocupado = o[1].split('+').some(function (n) { return libres[n] === false; });
+        return '<button class="grande prin" data-nota="' + esc(o[1]) + '"' + (ocupado ? ' disabled' : '') + '>' + esc(o[0]) + '</button>';
+      }).join('');
+    } else if (id === VENTILAR && MEDIR_VENTILAR.indexOf(persona) >= 0 && !t.hechaHoy) {
+      var rec = null, fueraT = null;
+      try {
+        var cv = consejoVentilar(clima, Date.now() + desfase, aire, ropaDentro());
+        if (cv) rec = cv.plan.modo === 'noche' ? null : cv.min;
+        var xa = clima && horaDe(clima, Date.now() + desfase); if (xa) fueraT = Math.round(xa.temp);
+      } catch (e) {}
+      sub += formMedidas(rec);
+      botones = '<button class="grande prin" data-medir>✓ Hecha</button>';
+      $('hoja').dataset.rec = rec === null ? '' : rec; $('hoja').dataset.fuera = fueraT === null ? '' : fueraT;
+    } else {
+      botones = '<button class="grande prin" data-nota="">✓ Hecha</button>';
+    }
+    abrir('<h2>' + esc(t.nombre) + '</h2><p>' + sub + '</p><div class="fila">' + botones + '</div>' +
+      (extra ? '<div class="fila">' + extra + '</div>' : '') +
+      '<div class="fila"><button class="grande" data-editar>✏️ Editar</button><button class="grande" data-cerrar>Cancelar</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b || b.disabled) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-editar')) return editarTarea(id);
+      if (b.hasAttribute('data-posponer')) return elegirPosponer(id, persona);
+      if (b.hasAttribute('data-reanudar')) {
+        cerrar(); avisar('Guardando…');
+        return llamar('reanudar', { id: id }).then(function (r) { recibir(r); avisar('▶ ' + t.nombre + ': otra vez pendiente'); }).catch(fallo);
+      }
+      if (b.hasAttribute('data-persona')) return preguntarHecha(id, b.getAttribute('data-persona'));
+      if (b.hasAttribute('data-nota')) {
+        var nt = b.getAttribute('data-nota');
+        if (id === 'calefactor-on' && !nt) nt = 'h' + horasCalefactor();   // las horas programadas en el enchufe
+        cerrar(); marcar(id, persona, nt);
+        if (id === 'calefactor-off' && nt === 'aun') setTimeout(function () { avisar('🔌 Enciéndelo 1 h más con el enchufe'); }, 2500);
+      }
+      if (b.hasAttribute('data-medir')) {
+        var d = $('hoja').dataset, nota = notaMedidas(d.rec ? Number(d.rec) : null, d.fuera === '' || d.fuera === undefined ? null : Number(d.fuera));
+        cerrar(); marcar(id, persona, nota);
+      }
+    };
+  }
+
+  function marcar(id, quien, nota) {
+    var t = tarea(id);
+    avisar('Guardando…');
+    llamar('hecha', { id: id, quien: quien, nota: nota || '' }).then(function (r) {
+      recibir(r);
+      avisar((r.repetida ? 'Ya estaba marcada: ' : '✓ ') + (t ? t.nombre : id), r.repetida ? null : function () {
+        llamar('deshacer', { id: id }).then(function (r2) { recibir(r2); avisar('Deshecho'); }).catch(fallo);
+      });
+    }).catch(fallo);
+  }
+
+  // ---------- posponer (8 dic 2026) ----------
+  // Unas horas, «mañana» (a las 8) o a una hora elegida. Mientras tanto sale en la línea ⏸ y no cuenta como pendiente
+  // ni como atrasada; vuelve sola. Como mucho 3 veces seguidas (lo comprueba el servidor).
+  var POSP_MAX = 3;
+  function manana8(ahora) {
+    var d = new Date(ahora);
+    if (d.getHours() >= 5) d.setDate(d.getDate() + 1);   // de madrugada, «mañana» es esta mañana
+    d.setHours(8, 0, 0, 0);
+    return d.getTime();
+  }
+  // «HH:MM» → la próxima vez que llegue esa hora (hoy si aún no ha pasado, si no mañana).
+  function proximaHora(hm, ahora) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(hm || '');
+    if (!m) return 0;
+    var d = new Date(ahora); d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    if (d.getTime() < ahora + 5 * 60000) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  }
+
+  function elegirPosponer(id, persona) {
+    var t = tarea(id);
+    if (!t) return;
+    var queda = POSP_MAX - (t.pos || 0);
+    var ahora = Date.now() + desfase, sug = new Date(ahora + 3 * HORA_MS);
+    abrir('<h2>⏸ ' + esc(t.nombre) + '</h2><p>¿Cuándo vuelve? ' + (queda === 1 ? 'Es la última vez que se puede posponer.' :
+      'Se puede posponer ' + queda + ' veces más.') + '</p>' +
+      '<div class="horas"><button data-h="1">1 h</button><button data-h="2">2 h</button><button data-h="3">3 h</button>' +
+      '<button data-manana>Mañana</button></div>' +
+      '<label>O a esta hora</label><div class="fila" style="margin-top:0;flex-wrap:nowrap"><input id="pHora" type="time" value="' +
+      ('0' + sug.getHours()).slice(-2) + ':00' + '" style="flex:1"><button class="prin" data-hora>Vale</button></div>' +
+      '<div class="fila"><button class="grande" data-volver>← Volver</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-volver')) return preguntarHecha(id, persona);
+      var ahora2 = Date.now() + desfase, hasta = 0;
+      if (b.dataset.h) hasta = ahora2 + Number(b.dataset.h) * HORA_MS;
+      else if (b.hasAttribute('data-manana')) hasta = manana8(ahora2);
+      else if (b.hasAttribute('data-hora')) { hasta = proximaHora($('pHora').value, ahora2); if (!hasta) return $('pHora').focus(); }
+      else return;
+      cerrar();
+      posponer(id, persona, hasta);
+    };
+  }
+
+  function posponer(id, quien, hasta) {
+    var t = tarea(id);
+    avisar('Guardando…');
+    llamar('posponer', { id: id, quien: quien, hasta: Math.round(hasta) }).then(function (r) {
+      recibir(r);
+      avisar('⏸ ' + (t ? t.nombre : id) + ' · vuelve ' + cuando(r.hasta || hasta), function () {
+        llamar('reanudar', { id: id }).then(function (r2) { recibir(r2); avisar('Deshecho'); }).catch(fallo);
+      });
+    }).catch(fallo);
+  }
+
+  // Botones rápidos (eventos): en el móvil, directo; si no se sabe quién, pregunta.
+  function pulsarEvento(id) {
+    var ev0 = tarea(id);
+    if (ev0 && ev0.pregunta) return preguntarHecha(id);
+    if (PERSONAS.indexOf(cfg.quien) >= 0) marcar(id, cfg.quien, '');
+    else preguntarHecha(id);
+  }
+
+  function horasCalefactor() { return (datos && datos.ajusteSecado && datos.ajusteSecado.calefactorH) || CALEFACTOR_H; }
+  function horasTxt(h) { return Math.floor(h) + ' h' + (h % 1 ? ' 30 min' : ''); }
+  function ropaDentro() { return !!(datos && datos.estadoTendederos && datos.estadoTendederos[DENTRO] && datos.estadoTendederos[DENTRO] !== 'libre'); }
+
+  // ---------- De viaje (12 dic 2026) ----------
+  // ✈️: pausa tareas, racha y recomendaciones; a la vuelta, sin deudas (lo hace el servidor).
+  function abrirViaje() {
+    var de = datos && datos.viaje;
+    abrir(de ? '<h2>✈️ De viaje</h2><p>Desde ' + cuando(de) + '. ¿Ya estáis en casa?</p><div class="fila"><button class="grande prin" data-v="vuelta">🏠 Ya estamos en casa</button></div>'
+      : '<h2>✈️ ¿Os vais?</h2><p>Se pausan las tareas, la racha y los consejos hasta que volváis. Al volver, nada sale atrasado.</p>' +
+        '<div class="fila"><button class="grande prin" data-v="ida">✈️ Nos vamos</button></div>');
+    $('hoja').innerHTML += '<div class="fila"><button class="grande" data-cerrar>Cancelar</button></div>';
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      var v = b.getAttribute('data-v');
+      if (!v) return;
+      cerrar(); avisar('Guardando…');
+      llamar('viaje', { estado: v }).then(function (r) { recibir(r); avisar(v === 'ida' ? '✈️ ¡Buen viaje!' : '🏠 Bienvenidos'); }).catch(fallo);
+    };
+  }
+
+  // ---------- Colada (11 dic 2026) ----------
+  // El botón «🧺 Colada» (era «He puesto una lavadora») abre todo el proceso: cómo están la lavadora y los tendederos,
+  // y las próximas lavadoras (mejor rango, cuándo tender, dónde y cuándo seca), una detrás de otra.
+  var COLADA = 'lavadora';
+  function resumenColada(est, ahora) {
+    if (est.lavando) return 'lavando · sale ' + hhmm(est.lavando);
+    if (est.olvidada) return '😷 lleva ' + est.horasOlvidada + ' h: a lavar otra vez';
+    if (est.porTender) return 'lista para tender';
+    try {
+      var p = planLavadora(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, datos.colada);
+      if (p) return ahora >= p.desde - 5 * 60000 ? 'ponla ya' : 'mejor ' + diaDe(p.desde, ahora) + hh00(p.desde);
+    } catch (e) {}
+    return '';
+  }
+  function dondeColada(c) {
+    return !c.fuera ? '🏠 todo dentro' + (c.motivo ? ' (' + c.motivo + ')' : '') :
+      c.sitios === 'salon+carmen' ? '☀️ grande fuera, pequeña dentro' : '☀️ todo fuera';
+  }
+  function abrirColada() {
+    var ahora = Date.now() + desfase, op = (datos && datos.colada) || {}, est, lista = [];
+    try { est = estadoColada(datos, clima, aire, ahora, datos.avisos, datos.ajusteSecado); } catch (e) { est = { libres: {}, seco: {} }; }
+    try { lista = planColada(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, op, 3); } catch (e) {}
+    function buscar(lista, id) { return (lista || []).filter(function (x) { return x.id === id; })[0]; }
+    // Breve (Jesús, 12 dic 2026): lo que importa es a qué hora está lista la lavadora y cuándo está seca la ropa.
+    function corto(t) { return horaCorta(t, ahora); }
+    function dondeIcono(c) { return c.fuera ? '☀️' : '🏠'; }
+    function tendedero(sitio, icono) {   // tocándolo se cambia a mano
+      var e = buscar(datos.esperas, 'destender-' + sitio), estado = (est.estados || {})[sitio] || 'libre';
+      var txt = est.seco[sitio] ? '✅ a destender' : ICONO_TENDEDERO[estado] + (e && !e.pospuesta ? ' seca ' + corto(e.hasta) : '');
+      return '<span class="fila-t" data-rack="' + sitio + '">' + icono + ' <b>' + txt + '</b></span>';
+    }
+    var lavadora = est.olvidada ? '😷 ' + est.horasOlvidada + ' h sin tender: vuelve a lavarla' :
+      est.lavando || est.porTender ? '🌀 Lista ' + (est.porTender ? 'ya: a tender' : corto(est.lavando)) +
+        (est.actual ? ' · seca ' + corto(horaNormal(est.actual.seca)) + ' ' + dondeIcono(est.actual) : '') : '';
+    var html = '<h2>🧺 Colada</h2><div class="colada">' + (lavadora ? '<div>' + esc(lavadora) + '</div>' : '') +
+      '<div>' + tendedero(FUERA, '☀️') + ' &nbsp; ' + tendedero(DENTRO, '🏠') + ' <span class="det">✏️</span></div>' + lineaCalefactor() + '</div>';
+    if (lista.length) {
+      html += '<div class="colada">' + lista.map(function (p) {
+        return '<div>▶️ ' + esc(lineaLavadora(p, ahora)) + '</div>';
+      }).join('') + '</div>';
+    } else if (!clima) html += '<p>Sin previsión.</p>';
+    else html += '<p>Tendederos ocupados 48 h.</p>';
+    // Sin lavadoras que haya que tender a deshoras: si ahora acabaría de noche, no se puede poner.
+    var lavMs = (op.lavadoH || LAVADO_H) * HORA_MS, acaba = ahora + lavMs, deshora = horaNormal(acaba) !== acaba;
+    if (!est.lavando && !est.porTender && deshora)
+      html += '<p>🌙 Acabaría de noche: desde ' + cuando(horaNormal(horaNormal(acaba) - lavMs)) + '.</p>';
+    var pend = function (id) { return (datos.tareas || []).some(function (x) { return x.id === id; }); };
+    var botones = '<button class="grande prin" data-poner' + (est.lavando || est.porTender || deshora ? ' disabled' : '') + '>▶️ He puesto una lavadora</button>';
+    Object.keys(BOTON_COLADA).forEach(function (id2) {
+      if (pend(id2)) botones += '<button class="grande' + (id2 === 'sacar-ropa' ? ' prin' : '') + '" data-tarea="' + id2 + '">' + BOTON_COLADA[id2] + '</button>';
+    });
+    abrir(html + '<div class="fila">' + botones + '</div><div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>');
+    $('hoja').onclick = function (ev) {
+      var r = ev.target.closest('[data-rack]');
+      if (r) return elegirTendedero(r.getAttribute('data-rack'));
+      var b = ev.target.closest('button');
+      if (!b || b.disabled) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-poner')) { cerrar(); return pulsarEvento(COLADA); }
+      if (b.hasAttribute('data-tarea')) return preguntarHecha(b.getAttribute('data-tarea'));
+    };
+  }
+  // ---------- tendederos a mano (12 dic 2026) ----------
+  var ICONO_TENDEDERO = { libre: '🟢', sitio: '🟡', lleno: '🔴' }, NOMBRE_ESTADO = { libre: 'libre', sitio: 'queda sitio', lleno: 'lleno' };
+  var BOTON_COLADA = { 'sacar-ropa': '👕 Tender', 'destender-salon': 'Destender (salón)', 'destender-carmen': 'Destender (hab. Carmen)',
+    'calefactor-on': '🔥 Encender calefactor', 'calefactor-off': 'Comprobar la ropa (calefactor)' };
+  function lineaCalefactor() {
+    var on = (datos.esperas || []).concat(datos.tareas || []).filter(function (x) { return x.id === 'calefactor-on' || x.id === 'calefactor-off'; })[0];
+    if (!on) return '';
+    var ya = !on.hasta || on.hasta <= Date.now() + desfase;
+    return '<div>🔥 ' + (on.id === 'calefactor-on' ? 'Encender ' + (ya ? 'ya' : hhmm(on.hasta)) + ' · enchufe ' + horasTxt(horasCalefactor()) :
+      'Comprobar la ropa ' + (ya ? 'ya' : cuando(on.hasta))) + '</div>';
+  }
+
+  function elegirTendedero(sitio) {
+    var nombre = sitio === FUERA ? '☀️ Salón' : '🏠 Hab. Carmen';
+    abrir('<h2>' + nombre + '</h2><p>¿Cómo está el tendedero?</p><div class="fila">' +
+      ['libre', 'sitio', 'lleno'].map(function (e) {
+        return '<button class="grande prin" data-estado="' + e + '">' + ICONO_TENDEDERO[e] + ' ' + NOMBRE_ESTADO[e].replace(/^./, function (c) { return c.toUpperCase(); }) + '</button>';
+      }).join('') + '</div><p class="det">«Libre» da por destendida la ropa que hubiera.</p>' +
+      '<div class="fila"><button class="grande" data-cerrar>Volver</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cerrar')) return abrirColada();
+      var estado = b.getAttribute('data-estado');
+      if (!estado) return;
+      avisar('Guardando…');
+      llamar('tendedero', { sitio: sitio, estado: estado, quien: PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '' })
+        .then(function (r) { recibir(r); avisar(nombre + ': ' + NOMBRE_ESTADO[estado]); abrirColada(); }).catch(fallo);
+    };
+  }
+
+  // ---------- Cocina (11 dic 2026) ----------
+  // El botón «🍽️ Cocina» reúne «Hemos comido / cenado» y «Lavavajillas en marcha» con el estado del lavavajillas y
+  // todas las tareas de la Cocina (cargar, descargar, limpiar, basuras… y las que se añadan con ese lugar).
+  var COCINA_EVENTOS = ['comida', 'lavavajillas'], NO_COCINA = ['sacar-ropa'];   // la colada va en su botón
+  function buscarEn(lista, id) { return (lista || []).filter(function (x) { return x.id === id; })[0]; }
+  function tareasCocina() {
+    return (datos.todas || []).filter(function (t) { return t.lugar === 'Cocina' && t.tipo !== 'evento' && NO_COCINA.indexOf(t.id) < 0; });
+  }
+  function estadoLavavajillas() {
+    var e = buscarEn(datos.esperas, 'descargar');
+    if (e && !e.pospuesta) return { txt: 'en marcha, a descargar ' + cuando(e.hasta), corto: 'descargar ' + hhmm(e.hasta), ocupado: true };
+    if (buscarEn(datos.tareas, 'descargar') || e) return { txt: 'limpio: a descargar', corto: 'descargar', ocupado: true };
+    if (buscarEn(datos.tareas, 'platos')) return { txt: 'por cargar', corto: '', ocupado: false };
+    return { txt: 'libre', corto: '', ocupado: false };
+  }
+  function resumenCocina(ahora) {
+    var lv = estadoLavavajillas(), ids = tareasCocina().map(function (t) { return t.id; });
+    var pend = (datos.tareas || []).filter(function (t) { return ids.indexOf(t.id) >= 0 && toca(t) && !t.opcional; }).length;
+    var partes = [];
+    if (pend) partes.push(pend + (pend === 1 ? ' pendiente' : ' pendientes'));
+    if (lv.corto && !(lv.corto === 'descargar' && pend)) partes.push(lv.corto);
+    return partes.join(' · ') || 'al día';
+  }
+  function abrirCocina() {
+    var ahora = Date.now() + desfase, lv = estadoLavavajillas(), comida = buscarEn(datos.eventos, 'comida');
+    var filas = tareasCocina().map(function (d) {
+      var t = buscarEn(datos.tareas, d.id), e = buscarEn(datos.esperas, d.id), orden, txt;
+      if (t && t.opcional) { orden = 5; txt = '⚪ ' + esc(d.nombre) + ' · si hay'; }
+      else if (t && toca(t)) { orden = 0 - (t.r || 0); txt = (t.r >= 1 ? '🔴' : t.r >= 0.75 ? '🟠' : '🟢') + ' <b>' + esc(d.nombre) + '</b>' + (t.minMax ? ' · ' + fmtMin(t.minMax) : ''); }
+      else if (e) { orden = 10; txt = '⏳ ' + esc(d.nombre) + ' · ' + cuando(e.hasta); }
+      else { orden = 20; txt = '✓ ' + esc(d.nombre) + (d.ultima ? ' · ' + cuando(d.ultima) : ''); }
+      return { orden: orden, html: '<div class="colada fila-t" data-t="' + esc(d.id) + '">' + txt + '</div>' };
+    }).sort(function (a, b) { return a.orden - b.orden; });
+    abrir('<h2>🍽️ Cocina</h2><div class="colada">' +
+      '<div>🧼 Lavavajillas: <b>' + esc(lv.txt) + '</b></div>' +
+      '<div>🍽️ Última comida: <b>' + (comida && comida.ultima ? cuando(comida.ultima) + (comida.quien ? ' (' + esc(comida.quien) + ')' : '') : '—') + '</b></div></div>' +
+      '<h3>Tareas</h3>' + filas.map(function (f) { return f.html; }).join('') +
+      '<div class="fila"><button class="grande prin" data-ev="comida">🍽️ Hemos comido / cenado</button>' +
+      '<button class="grande prin" data-ev="lavavajillas"' + (lv.ocupado ? ' disabled' : '') + '>▶️ Lavavajillas en marcha</button></div>' +
+      '<div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>');
+    $('hoja').onclick = function (ev) {
+      var f = ev.target.closest('[data-t]');
+      if (f) return preguntarHecha(f.getAttribute('data-t'));
+      var b = ev.target.closest('button');
+      if (!b || b.disabled) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-ev')) { cerrar(); return pulsarEvento(b.getAttribute('data-ev')); }
+    };
+  }
+
+  var temporizador = null;
+  function avisar(txt, deshacer) {
+    $('avisoTxt').textContent = txt;
+    $('avisoBtn').hidden = !deshacer;
+    $('avisoBtn').onclick = function () { $('aviso').hidden = true; if (deshacer) deshacer(); };
+    $('aviso').hidden = false;
+    clearTimeout(temporizador);
+    temporizador = setTimeout(function () { $('aviso').hidden = true; }, deshacer ? 12000 : 3500);
+  }
+
+  function alta(msg) {
+    abrir('<h2>Hogar</h2><p>' + esc(msg || '¿Quién usa este aparato?') + '</p>' +
+      (enGAS ? '' : '<label>URL del servidor (termina en /exec)</label><input id="fApi" value="' + esc(cfg.api) + '">') +
+      '<label>Clave</label><input id="fClave" value="' + esc(cfg.clave) + '" autocomplete="off">' +
+      '<div class="fila">' + PERSONAS.map(function (q) { return '<button class="grande" data-q="' + esc(q) + '">Soy ' + esc(q) + '</button>'; }).join('') +
+      '</div><div class="fila"><button class="grande" data-q="panel">Es la tablet (panel)</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b || !b.dataset.q) return;
+      var clave = $('fClave').value.trim();
+      if (!clave) { $('fClave').focus(); return; }
+      guardar('clave', clave);
+      if (!enGAS) guardar('api', $('fApi').value.trim());
+      guardar('quien', b.dataset.q);
+      cerrar();
+      empezar();
+    };
+  }
+
+  $('bYo').onclick = function () { alta('Cambiar de usuario'); };
+
+  // ---------- tu progreso (8 dic 2026) ----------
+  // Cada uno ve SOLO lo suyo, sin comparar: el servidor devuelve solo lo del aparato que pregunta (su firma si la
+  // tiene; si no, el nombre con que se dio de alta). Vale con los enlaces de alta de siempre, sin volver a escanear.
+  var SEMANA = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+  function pintarProgreso(p) {
+    var max = Math.max.apply(null, p.porDia.concat([1]));
+    var hoyI = (new Date(p.ahora).getDay() + 6) % 7;
+    var tareas = function (n) { return n + (n === 1 ? ' tarea' : ' tareas'); };
+    var html = '<h2>⭐ Tu progreso</h2><p>' + esc(p.persona) + '</p><div class="scroll">' +
+      '<div class="cifras">' +
+      '<div class="cifra"><b>' + fmtMin(p.hoy.min) + '</b><small>hoy · ' + tareas(p.hoy.n) + '</small></div>' +
+      '<div class="cifra"><b>' + fmtMin(p.semana.min) + '</b><small>esta semana · ' + tareas(p.semana.n) + '</small></div>' +
+      '<div class="cifra"><b>🔥 ' + p.racha + '</b><small>' + (p.racha === 1 ? 'día' : 'días') + ' sin atrasos' +
+        (p.mejorRacha > p.racha ? ' · récord ' + p.mejorRacha : '') + '</small></div></div>' +
+      '<div class="semana7">' + p.porDia.map(function (m, i) {
+        return '<div' + (i === hoyI ? ' class="hoy"' : '') + ' title="' + fmtMin(m) + '"><span style="height:' +
+          (i > hoyI ? 0 : Math.round(70 * m / max)) + '%;' + (i > hoyI ? 'background:transparent' : '') + '"></span><small>' + SEMANA[i] + '</small></div>';
+      }).join('') + '</div>' +
+      '<div class="insignias">' + p.insignias.map(function (x) {
+        return '<div class="insignia' + (x.tiene ? '' : ' no') + '"><span class="ic">' + x.icono + '</span><span>' + esc(x.nombre) +
+          (x.tiene ? '' : '<small>' + esc(x.como) + '</small>') + '</span></div>';
+      }).join('') + '</div>' +
+      '<p>«Sin atrasos»: días que acaban sin nada en rojo. Los botones rápidos no cuentan.</p></div>' +
+      '<div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>';
+    abrir(html);
+    $('hoja').onclick = function (ev) { var b = ev.target.closest('button'); if (b && b.hasAttribute('data-cerrar')) cerrar(); };
+  }
+  function abrirProgreso() {
+    var nada = '<div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>';
+    var sinPersona = function () {
+      abrir('<h2>⭐ Tu progreso</h2><p>Este aparato no es de nadie (panel). Con 👤 elige quién eres para ver tu progreso.</p>' + nada);
+      $('hoja').onclick = function (ev) { var b = ev.target.closest('button'); if (b) cerrar(); };
+    };
+    if (PERSONAS.indexOf(cfg.quien) < 0) return sinPersona();
+    abrir('<h2>⭐ Tu progreso</h2><p>Cargando…</p>' + nada);
+    $('hoja').onclick = function (ev) { var b = ev.target.closest('button'); if (b) cerrar(); };
+    llamar('progreso', cfg.firma ? { firma: cfg.firma } : {}).then(pintarProgreso).catch(function (e) {
+      if (/Sin persona/.test((e && e.message) || '')) return sinPersona();
+      cerrar(); fallo(e);
+    });
+  }
+  $('bProgreso').onclick = abrirProgreso;
+  $('bViaje').onclick = abrirViaje;
+  $('avisos').addEventListener('click', function (ev) { if (ev.target.closest('[data-viaje]')) abrirViaje(); });
+
+  // Tareas personales (8 dic 2026, idea de Carmen): «Solo para mí» → solo la ve este móvil (lo filtra el servidor).
+  $('bNueva').onclick = function () {
+    var puedeSolo = PERSONAS.indexOf(cfg.quien) >= 0;
+    abrir('<h2>Nueva tarea</h2><label>Nombre</label><input id="fNom" maxlength="60">' +
+      '<label>Cada cuántos días toca</label><input id="fCada" type="number" inputmode="numeric" min="1" max="365" value="7">' +
+      '<label>Lugar (opcional)</label><input id="fLugar" maxlength="40">' +
+      '<label>Minutos que lleva (opcional: «10» o «10-15»)</label><input id="fMin" maxlength="7" inputmode="numeric">' +
+      (puedeSolo ? '<label class="solo"><input id="fSolo" type="checkbox"> 🔒 Solo para mí <small>(no la ve nadie más)</small></label>' : '') +
+      '<div class="fila"><button class="grande prin" data-ok>Añadir</button><button class="grande" data-cerrar>Cancelar</button></div>' +
+      '<button class="enlace" data-otras>✏️ Cambiar una tarea que ya existe</button>');
+    $('fNom').focus();
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-otras')) return listaEditar();
+      var nombre = $('fNom').value.trim();
+      if (!nombre) return $('fNom').focus();
+      var c = Math.round(Number($('fCada').value));
+      if (!(c >= 1 && c <= 365)) { avisar('Pon de 1 a 365 días'); return $('fCada').focus(); }
+      var min = $('fMin').value.replace(/\s+/g, '').replace(/['’´]+$/, '');
+      if (min && !/^\d{1,3}(-\d{1,3})?$/.test(min)) { avisar('Minutos: «10» o «10-15»'); return $('fMin').focus(); }
+      var solo = !!($('fSolo') && $('fSolo').checked);
+      var p = { nombre: nombre, cada: c, lugar: $('fLugar').value.trim(), min: min, solo: solo ? '1' : '' };
+      cerrar();
+      avisar('Guardando…');
+      llamar('nueva', p).then(function (r) { recibir(r); avisar((solo ? '🔒 Añadida (solo tuya): ' : 'Añadida: ') + nombre); }).catch(fallo);
+    };
+  };
+
+  $('bNfc').onclick = function () {
+    if (!datos) return;
+    var base = urlBase || (location.origin + location.pathname);
+    var api = enGAS ? urlBase : cfg.api;
+    var persona = PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '';
+    var q = function (k, v) { return '&' + k + '=' + encodeURIComponent(v); };
+    var atajos = persona && api ? (datos.eventos || []).map(function (e) {
+      return '<div class="nfc"><b>' + esc(e.nombre) + '</b><span class="sel">' +
+        esc(api + '?accion=hecha' + q('id', e.id) + q('quien', persona) + q('clave', cfg.clave)) + '</span></div>';
+    }).join('') : '<p>Ábrelo desde tu móvil (no desde el panel) para ver tus enlaces.</p>';
+    var etiquetas = (datos.todas || datos.tareas).map(function (t) {
+      var u = base + '?hecha=' + encodeURIComponent(t.id) + q('clave', cfg.clave) + (enGAS ? '' : q('api', cfg.api));
+      return '<div class="nfc"><b>' + esc(t.nombre) + '</b><span class="sel">' + esc(u) + '</span></div>';
+    }).join('');
+    abrir('<h2>Atajos y etiquetas</h2><div class="scroll">' +
+      '<p><b>Atajos del iPhone</b> (' + esc(persona || '—') + '): en el atajo, acción «Obtener contenido de URL» con este enlace. ' +
+      'Mantén pulsado el enlace para seleccionarlo y copiarlo.</p>' + atajos +
+      '<p><b>Etiquetas NFC</b>: registro URL con su enlace (app NFC Tools → Escribir → URL).</p>' + etiquetas +
+      '</div><div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>');
+    $('hoja').onclick = function (ev) { var b = ev.target.closest('button'); if (b && b.hasAttribute('data-cerrar')) cerrar(); };
+  };
+
+  // ---------- editar una tarea ya creada ----------
+  // El id no cambia nunca (Registro, cadenas y enlaces siguen valiendo). Frecuencia solo en las periódicas.
+  function deTodas(id) {
+    var l = (datos && datos.todas) || [];
+    for (var i = 0; i < l.length; i++) if (l[i].id === id) return l[i];
+    return tarea(id);
+  }
+
+  var CONDICIONES = { tender_libre: 'hay tendedero libre', sin_lavadora: 'no hay lavadora pendiente' };
+  function notaTipo(t) {
+    if (t.mia) return '🔒 Solo tuya: no la ve nadie más, ni sale en las estadísticas. Cuenta para tu progreso.';
+    if (t.tipo === 'evento') return 'Es un botón rápido: despierta otras tareas. Aquí solo cambias cómo se llama.';
+    if (t.tipo === 'diaria') return 'Se reinicia cada día: no tiene frecuencia que cambiar.';
+    if (t.tipo === 'tras') {
+      var pa = String(t.tras || '').split(':')[0], o = deTodas(pa);
+      return 'Va en cadena: sale después de «' + (o ? o.nombre : pa) + '». Cuándo sale no se cambia aquí.';
+    }
+    if (t.si) {
+      var c = t.si.split(',').map(function (x) {
+        x = x.trim(); var m = /^(\d+)-(\d+)$/.exec(x);
+        return m ? 'de ' + m[1] + ' a ' + m[2] + ' h' : CONDICIONES[x] || x;
+      });
+      return 'Solo sale si ' + c.join(', ') + '. Eso se queda igual.';
+    }
+    return '';
+  }
+
+  function editarTarea(id, desdeLista) {
+    var t = deTodas(id);
+    if (!t) { avisar('⚠️ No encuentro esa tarea'); return; }
+    var nota = notaTipo(t);
+    abrir('<h2>✏️ ' + esc(t.nombre) + '</h2>' + (nota ? '<div class="nota">' + esc(nota) + '</div>' : '') +
+      '<label>Nombre</label><input id="eNom" maxlength="60" value="' + esc(t.nombre) + '">' +
+      (t.tipo === 'cada' ? '<label>Cada cuántos días toca</label><input id="eCada" type="number" inputmode="numeric" min="1" max="365" value="' + esc(t.cada || 7) + '">' : '') +
+      '<label>Lugar (opcional)</label><input id="eLugar" maxlength="40" value="' + esc(t.lugar || '') + '">' +
+      (t.tipo !== 'evento' ? '<label>Minutos que lleva (opcional: «10» o «10-15»)</label><input id="eMin" maxlength="7" inputmode="numeric" value="' + esc(t.min || '') + '">' : '') +
+      '<div class="fila"><button class="grande prin" data-ok>Guardar</button><button class="grande" data-cerrar>' +
+      (desdeLista ? '← Volver' : 'Cancelar') + '</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cerrar')) return desdeLista ? listaEditar() : cerrar();
+      var nombre = $('eNom').value.trim();
+      if (!nombre) return $('eNom').focus();
+      var p = { id: id, nombre: nombre, lugar: $('eLugar').value.trim() };
+      if ($('eCada')) {
+        var c = Math.round(Number($('eCada').value));
+        if (!(c >= 1 && c <= 365)) { avisar('Pon de 1 a 365 días'); return $('eCada').focus(); }
+        p.cada = c;
+      }
+      if ($('eMin')) {
+        p.min = $('eMin').value.replace(/\s+/g, '').replace(/['’´]+$/, '');
+        if (p.min && !/^\d{1,3}(-\d{1,3})?$/.test(p.min)) { avisar('Minutos: «10» o «10-15»'); return $('eMin').focus(); }
+      }
+      cerrar();
+      avisar('Guardando…');
+      llamar('editar', p).then(function (r) { recibir(r); avisar('✓ Guardado: ' + nombre); }).catch(fallo);
+    };
+  }
+
+  // Todas las tareas, también las que ahora no se ven (dormidas, fuera de hora…).
+  function listaEditar() {
+    var todas = ((datos && datos.todas) || []).slice();
+    var GRUPOS = [['cada', 'Periódicas'], ['diaria', 'Cada día'], ['tras', 'En cadena'], ['evento', 'Botones rápidos']];
+    var html = '<h2>✏️ Cambiar una tarea</h2><p>Toca la que quieras cambiar. También puedes dejar pulsada una tarea en la lista.</p><div class="scroll">';
+    GRUPOS.forEach(function (g) {
+      var l = todas.filter(function (t) { return t.tipo === g[0]; })
+        .sort(function (a, b) { return a.nombre.localeCompare(b.nombre); });
+      if (!l.length) return;
+      html += '<div class="edgrupo">' + g[1] + '</div>' + l.map(function (t) {
+        var det = [];
+        if (t.tipo === 'cada' && t.cada) det.push('cada ' + t.cada + ' d');
+        if (t.lugar) det.push(esc(t.lugar));
+        if (t.min) det.push(esc(String(t.min)) + "'");
+        return '<button class="ed" data-ed="' + esc(t.id) + '"><span class="q">' + (t.mia ? '🔒 ' : '') + esc(t.nombre) +
+          (det.length ? '<small>' + det.join(' · ') + '</small>' : '') + '</span>✏️</button>';
+      }).join('');
+    });
+    html += '</div><div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>';
+    abrir(html);
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.dataset.ed) editarTarea(b.dataset.ed, true);
+    };
+  }
+
+  // Pulsación larga (medio segundo) en una tarea, una espera o un botón rápido → editarla.
+  // Al soltar, el navegador manda un «click» a lo que haya bajo el dedo (la tarjeta o ya el velo de la hoja):
+  // ese click se descarta para que ni marque la tarea ni cierre el editor recién abierto.
+  var pulsoLargo = false, ignorarClick = 0;
+  document.addEventListener('pointerup', function () { if (pulsoLargo) { pulsoLargo = false; ignorarClick = Date.now() + 600; } }, true);
+  document.addEventListener('click', function (ev) {
+    if (ignorarClick && Date.now() < ignorarClick) { ev.stopPropagation(); ev.preventDefault(); }
+    ignorarClick = 0;
+  }, true);
+  function pulsacionLarga(cont, sel) {
+    var temp = null, x0 = 0, y0 = 0;
+    function parar() { clearTimeout(temp); temp = null; }
+    cont.addEventListener('pointerdown', function (ev) {
+      var el = ev.target.closest(sel);
+      if (!el) return;
+      x0 = ev.clientX; y0 = ev.clientY;
+      parar();
+      temp = setTimeout(function () {
+        temp = null; pulsoLargo = true;
+        try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {}
+        editarTarea(el.dataset.id);
+      }, 550);
+    });
+    cont.addEventListener('pointermove', function (ev) { if (temp && (Math.abs(ev.clientX - x0) > 10 || Math.abs(ev.clientY - y0) > 10)) parar(); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { cont.addEventListener(n, parar); });
+    cont.addEventListener('contextmenu', function (ev) { if (ev.target.closest(sel)) ev.preventDefault(); });
+  }
+
+  // ---------- estadísticas ----------
+  var COLORES = { 'Jesús': '#4a6fa5', 'Carmen': '#b5566d' };
+  var OTROS = ['#8a7f73', '#b9ab98', '#5e5348'];
+  var periodo = 'semana', stats = null;
+  var PERIODOS = [['semana', 'Esta semana'], ['mes', 'Este mes'], ['todo', 'Todo']];
+
+  function quienesStats() {
+    var l = PERSONAS.slice();
+    (stats.personas || []).forEach(function (q) { if (l.indexOf(q) < 0) l.push(q); });
+    return l;
+  }
+  function colorDe(q, i) { return COLORES[q] || OTROS[i % OTROS.length]; }
+  function pct(a, b) { return b ? Math.round(100 * a / b) : 0; }
+
+  function bloqueReparto(titulo, r, campo, fmt) {
+    var qs = quienesStats(), total = r[campo];
+    var barra = qs.map(function (q, i) {
+      var v = (r.personas[q] || {})[campo] || 0;
+      return v ? '<span style="width:' + (100 * v / total) + '%;background:' + colorDe(q, i) + '"></span>' : '';
+    }).join('');
+    var filas = qs.map(function (q, i) {
+      var v = (r.personas[q] || {})[campo] || 0;
+      if (!v && PERSONAS.indexOf(q) < 0) return '';
+      return '<div class="quien"><span><i style="background:' + colorDe(q, i) + '"></i>' + esc(q) + '</span>' +
+        '<span>' + fmt(v) + ' · <b>' + pct(v, total) + '%</b></span></div>';
+    }).join('');
+    return '<div class="reparto"><div class="tit">' + titulo + ' · ' + fmt(total) + '</div>' +
+      '<div class="barra2">' + barra + '</div>' + filas + '</div>';
+  }
+
+  function pintarStats() {
+    var r = stats.periodos[periodo], qs = quienesStats();
+    var html = '<h2>📊 Estadísticas</h2><div class="chips">' + PERIODOS.map(function (p) {
+      return '<button data-periodo="' + p[0] + '"' + (p[0] === periodo ? ' class="on"' : '') + '>' + p[1] + '</button>';
+    }).join('') + '</div><div class="scroll">';
+    if (!r.n) {
+      html += '<p>' + (periodo === 'todo' ? 'Aún no hay nada registrado.' : 'Nada registrado en este periodo.') + '</p>';
+    } else {
+      html += bloqueReparto('Tareas hechas', r, 'n', function (n) { return n + (n === 1 ? ' tarea' : ' tareas'); });
+      if (r.min) html += bloqueReparto('Por tiempo (minutos de cada tarea)', r, 'min', function (m) { return fmtMin(m); });
+      var cols = qs.filter(function (q, i) { return PERSONAS.indexOf(q) >= 0 || (r.personas[q] || {}).n; });
+      html += '<table class="porTarea"><tr><th>Tarea</th>' + cols.map(function (q, i) {
+        return '<th style="color:' + colorDe(q, qs.indexOf(q)) + '">' + esc(q) + '</th>';
+      }).join('') + '</tr>' + r.tareas.map(function (t) {
+        var max = Math.max.apply(null, cols.map(function (q) { return t.por[q] || 0; }));
+        return '<tr><td>' + esc(t.nombre) + (t.lugar ? '<small>' + esc(t.lugar) + '</small>' : '') + '</td>' +
+          cols.map(function (q) {
+            var v = t.por[q] || 0;
+            return '<td' + (v && v === max && cols.length > 1 ? ' class="mas"' : '') + '>' + (v || '·') + '</td>';
+          }).join('') + '</tr>';
+      }).join('') + '</table>';
+    }
+    if (periodo === 'todo' && stats.primera) html += '<p>Desde el ' + new Date(stats.primera).toLocaleDateString('es-ES') + '.</p>';
+    html += '</div><div class="fila"><button class="grande" data-historial>🕘 Historial</button>' +
+      '<button class="grande" data-cerrar>Cerrar</button></div>';
+    abrir(html);
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-historial')) return abrirHistorial();
+      if (b.dataset.periodo) { periodo = b.dataset.periodo; pintarStats(); }
+    };
+  }
+
+  // Privadas de Jesús (8 dic 2026): no hay botón. Pulsación larga en «🏠 Hogar» → contraseña (la comprueba el
+  // servidor). La contraseña solo vive en memoria mientras está abierta esta hoja: al cerrarla se olvida.
+  var pase = '';
+  function pedirPase(msg) {
+    abrir('<h2>🏠</h2>' + (msg ? '<p>' + esc(msg) + '</p>' : '') +
+      '<input id="fPase" type="password" autocomplete="off">' +
+      '<div class="fila"><button class="grande prin" data-ok>Entrar</button><button class="grande" data-cerrar>Cancelar</button></div>');
+    $('fPase').focus();
+    function entrar() {
+      var v = $('fPase').value;
+      if (!v) return $('fPase').focus();
+      pase = v;
+      abrirStats();
+    }
+    $('fPase').onkeydown = function (ev) { if (ev.key === 'Enter') entrar(); };
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-ok')) entrar();
+    };
+  }
+  function sinPase(e) {
+    var m = (e && e.message) || String(e);
+    if (/Acción desconocida/.test(m)) { pase = ''; return pedirPase('No.'); }
+    cerrar(); fallo(e);
+  }
+
+  function abrirStats() {
+    if (!pase) return pedirPase();
+    abrir('<h2>📊 Estadísticas</h2><p>Cargando…</p>');
+    llamar('estadisticas', { pase: pase }).then(function (r) { stats = r; pintarStats(); }).catch(sinPase);
+  }
+  (function () {
+    var t = null, h1 = document.querySelector('header h1');
+    h1.style.userSelect = h1.style.webkitUserSelect = 'none';
+    h1.addEventListener('pointerdown', function () { clearTimeout(t); t = setTimeout(function () { t = null; abrirStats(); }, 800); });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { h1.addEventListener(n, function () { clearTimeout(t); }); });
+    h1.addEventListener('contextmenu', function (ev) { ev.preventDefault(); });
+    // Si la app se va a segundo plano con esto abierto, se cierra y hay que volver a poner la contraseña.
+    document.addEventListener('visibilitychange', function () { if (document.hidden && pase) cerrar(); });
+  })();
+
+  // ---------- historial: corregir quién lo hizo ----------
+  function pintarHistorial(r) {
+    var regs = (r.historial || []).filter(function (x) { return !x.evento; });
+    var html = '<h2>🕘 Historial</h2><p>Si se apuntó a quien no era, toca el nombre correcto.</p><div class="scroll">' +
+      (regs.length ? regs.map(function (x) {
+        return '<div class="reg"><div class="q">' + esc(x.nombre) + (x.notaTxt ? ' · ' + esc(x.notaTxt) : '') +
+          '<small>' + cuando(x.t) + (x.lugar ? ' · ' + esc(x.lugar) : '') + '</small></div>' +
+          PERSONAS.map(function (q) {
+            return '<button data-t="' + x.t + '" data-id="' + esc(x.id) + '" data-q="' + esc(q) + '"' +
+              (x.quien === q ? ' class="on"' : '') + '>' + esc(q) + '</button>';
+          }).join('') + '</div>';
+      }).join('') : '<p>Aún no hay nada.</p>') +
+      '</div><div class="fila"><button class="grande" data-volver>← Volver</button>' +
+      '<button class="grande" data-cerrar>Cerrar</button></div>';
+    abrir(html);
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-volver')) return abrirStats();
+      if (!b.dataset.q || b.classList.contains('on')) return;
+      avisar('Guardando…');
+      llamar('quien', { pase: pase, t: b.dataset.t, id: b.dataset.id, quien: b.dataset.q }).then(function (r2) {
+        pintarHistorial(r2);
+        avisar('✓ Ahora figura ' + b.dataset.q);
+        cargar();
+      }).catch(sinPase);
+    };
+  }
+
+  function abrirHistorial() {
+    abrir('<h2>🕘 Historial</h2><p>Cargando…</p>');
+    llamar('historial', { pase: pase }).then(pintarHistorial).catch(sinPase);
+  }
+
+  pulsacionLarga($('lista'), '.t');
+  pulsacionLarga($('esperas'), '.espera');
+  pulsacionLarga($('rapidos'), '.rapido[data-id]');
+  $('lista').addEventListener('click', function (ev) {
+    var el = ev.target.closest('.t');
+    if (el) preguntarHecha(el.dataset.id);
+  });
+  $('esperas').addEventListener('click', function (ev) {
+    var el = ev.target.closest('.espera');
+    if (el) preguntarHecha(el.dataset.id);
+  });
+  $('tiempo').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button');
+    if (!b) return;
+    var m = Number(b.getAttribute('data-min'));
+    filtroMin = filtroMin === m ? 0 : m;
+    pintar();
+  });
+  $('rapidos').addEventListener('click', function (ev) {
+    var el = ev.target.closest('.rapido');
+    if (!el) return;
+    if (el.dataset.hub === 'colada') return abrirColada();
+    if (el.dataset.hub === 'cocina') return abrirCocina();
+    pulsarEvento(el.dataset.id);
+  });
+
+  // ---------- arranque ----------
+  function leerUbicacion(cb) {
+    if (enGAS && google.script.url) return google.script.url.getLocation(function (l) { cb(l.parameter || {}, l.hash || ''); });
+    var p = {};
+    location.search.replace(/^\?/, '').split('&').forEach(function (kv) {
+      if (!kv) return;
+      var i = kv.indexOf('=');
+      p[decodeURIComponent(i < 0 ? kv : kv.slice(0, i))] = decodeURIComponent(i < 0 ? '' : kv.slice(i + 1).replace(/\+/g, ' '));
+    });
+    cb(p, location.hash.replace(/^#/, ''));
+  }
+
+  // La dirección se queda SIEMPRE con ?clave=…&quien=… (y sin ?hecha): así el icono de la pantalla de inicio
+  // recuerda la sesión aunque el navegador borre lo guardado (pasa en el marco de Google y en Safari).
+  function fijarUrl() {
+    var q = { clave: cfg.clave };
+    if (cfg.quien && !quienTemporal) q.quien = cfg.quien;
+    if (cfg.firma) q.firma = cfg.firma;
+    if (!enGAS && cfg.api) q.api = cfg.api;
+    try {
+      if (enGAS && google.script.history) google.script.history.replace(null, q, '');
+      // Fuera de Google (GitHub Pages), tras «#»: lo de detrás de # no sale del móvil, así la clave no llega a su servidor.
+      else history.replaceState(null, '', location.pathname + '#' + Object.keys(q).map(function (k) {
+        return encodeURIComponent(k) + '=' + encodeURIComponent(q[k]); }).join('&'));
+    } catch (e) {}
+  }
+
+  var pendienteNfc = null, quienTemporal = false;
+  function empezar() {
+    if (!cfg.clave || !cfg.quien || (!enGAS && !cfg.api)) { alta(); return; }
+    fijarUrl();
+    cargarClima(); cargarAire();
+    pintar();
+    cargar().then(function () {
+      if (pendienteNfc) {
+        var id = pendienteNfc; pendienteNfc = null;
+        var tn = tarea(id);
+        if (PERSONAS.indexOf(cfg.quien) >= 0 && !(tn && tn.pregunta)) marcar(id, cfg.quien, '');   // móvil: directo
+        else preguntarHecha(id);                                                                  // pregunta lo que falte
+      }
+    });
+  }
+
+  leerUbicacion(function (p, hash) {
+    // Enlace de alta: …?clave=XXXX[&quien=Jesús|Carmen|panel][&api=…]  (o lo mismo tras #)
+    hash.split('&').forEach(function (kv) { var i = kv.indexOf('='); if (i > 0) p[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1)); });
+    if (p.clave) guardar('clave', p.clave);
+    if (p.api && !enGAS) guardar('api', p.api);
+    if (p.quien && (PERSONAS.indexOf(p.quien) >= 0 || p.quien === 'panel')) guardar('quien', p.quien);
+    if (p.firma && /^[0-9a-f]{20}$/i.test(p.firma)) guardar('firma', p.firma.toLowerCase());
+    if (p.hecha) pendienteNfc = p.hecha;
+    if (!cfg.quien && pendienteNfc && cfg.clave) { cfg.quien = 'panel'; quienTemporal = true; }   // móvil sin dar de alta: pregunta quién
+    empezar();
+  });
+
+  // Refresco: cada 30 s si se ve la página; el reloj y los «hace…» cada 20 s sin pedir nada.
+  setInterval(function () { if (!document.hidden && cfg.clave && cfg.quien) cargar(); }, 30000);
+  setInterval(pintar, 20000);
+  setInterval(function () { if (!document.hidden) { cargarClima(); cargarAire(); } }, HORA_MS);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg.clave && cfg.quien) cargar(); });
+
+  // Panel: que la pantalla no se apague (si el navegador lo permite).
+  function mantenerEncendida() {
+    if (cfg.quien === 'panel' && navigator.wakeLock && !document.hidden) navigator.wakeLock.request('screen').catch(function () {});
+  }
+  document.addEventListener('visibilitychange', mantenerEncendida);
+  document.addEventListener('click', mantenerEncendida, { once: true });
+
+  if (!enGAS && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+})();
+</script>
+</body>
+</html>

@@ -169,7 +169,26 @@
   var datos = null, desfase = 0, urlBase = '', ultimoError = '';
 
   function guardado(k) { try { return localStorage.getItem('hogar_' + k) || ''; } catch (e) { return ''; } }
-  function guardar(k, v) { cfg[k] = v; try { localStorage.setItem('hogar_' + k, v); } catch (e) {} }
+  function guardar(k, v) { cfg[k] = v; try { localStorage.setItem('hogar_' + k, v); } catch (e) {} if (AJUSTES_K.indexOf(k) >= 0) respaldar(); }
+  // Copia de clave, quién, servidor y firma en la caché de la app (12 dic 2026). En el iPhone, lo de localStorage se
+  // escribe con retraso: si se cierra la app justo después, se pierde, y al abrir salía «¿Quién usa este aparato?».
+  // La caché es más duradera; al arrancar, si falta algo, se recupera de ahí. Solo fuera de Google (GitHub Pages).
+  var AJUSTES = 'hogar-ajustes', AJUSTES_K = ['clave', 'quien', 'api', 'firma'];
+  function respaldar() {
+    if (enGAS || !window.caches || !window.isSecureContext) return;
+    var j = {}; AJUSTES_K.forEach(function (k) { if (cfg[k]) j[k] = cfg[k]; });
+    caches.open(AJUSTES).then(function (c) { return c.put('ajustes', new Response(JSON.stringify(j))); }).catch(function () {});
+  }
+  function recuperarAjustes() {
+    var falta = !cfg.clave || !cfg.quien || !cfg.api;
+    if (enGAS || !falta || !window.caches || !window.isSecureContext) return Promise.resolve(false);
+    return caches.open(AJUSTES).then(function (c) { return c.match('ajustes'); }).then(function (r) { return r ? r.json() : null; })
+      .then(function (j) {
+        if (!j) return false;
+        AJUSTES_K.forEach(function (k) { if (!cfg[k] && j[k]) { cfg[k] = j[k]; try { localStorage.setItem('hogar_' + k, j[k]); } catch (e) {} } });
+        return true;
+      }).catch(function () { return false; });
+  }
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 
@@ -191,7 +210,9 @@
       .then(function (r) { if (r.error) throw new Error(r.error); return r; });
   }
 
+  var reintentoClave = false;
   function recibir(r) {
+    reintentoClave = false;
     datos = r;
     desfase = r.ahora - Date.now();
     if (r.url && enGAS) urlBase = r.url;
@@ -202,7 +223,12 @@
 
   function fallo(e) {
     var m = (e && e.message) || String(e);
-    if (/CLAVE/.test(m)) { cfg.clave = ''; alta('La clave no vale. Pide el enlace de alta.'); return; }
+    // Solo «CLAVE» a secas es clave mala (otros errores pueden llevar la palabra: «Falta la propiedad CLAVE…», un fallo
+    // pasajero de Google). Y antes de pedirla, se reintenta una vez; la clave guardada no se borra (12 dic 2026).
+    if (m === 'CLAVE') {
+      if (!reintentoClave) { reintentoClave = true; setTimeout(cargar, 3000); return; }
+      alta('La clave no vale. Pide el enlace de alta.'); return;
+    }
     ultimoError = 'sin conexión';
     pintar();
     if (!/conexión|Failed to fetch|NetworkError/i.test(m)) avisar('⚠️ ' + m);
@@ -1353,7 +1379,10 @@
   }
 
   function alta(msg) {
-    abrir('<h2>Hogar</h2><p>' + esc(msg || '¿Quién usa este aparato?') + '</p>' +
+    // Si sale sin motivo, qué faltaba (para saber por qué): «sin quién · sin # · sin copia».
+    var diag = msg ? '' : '<p style="font-size:13px;opacity:.6">' + esc([!cfg.clave && 'sin clave', !cfg.quien && 'sin quién', !enGAS && !cfg.api && 'sin servidor',
+      !enGAS && !location.hash && 'sin #', !enGAS && !copiaVista && 'sin copia'].filter(Boolean).join(' · ')) + '</p>';
+    abrir('<h2>Hogar</h2><p>' + esc(msg || '¿Quién usa este aparato?') + '</p>' + diag +
       (enGAS ? '' : '<label>URL del servidor (termina en /exec)</label><input id="fApi" value="' + esc(cfg.api) + '">') +
       '<label>Clave</label><input id="fClave" value="' + esc(cfg.clave) + '" autocomplete="off">' +
       '<div class="fila">' + PERSONAS.map(function (q) { return '<button class="grande" data-q="' + esc(q) + '">Soy ' + esc(q) + '</button>'; }).join('') +
@@ -1782,7 +1811,7 @@
     } catch (e) {}
   }
 
-  var pendienteNfc = null, quienTemporal = false;
+  var pendienteNfc = null, quienTemporal = false, copiaVista = false;
   function empezar() {
     if (!cfg.clave || !cfg.quien || (!enGAS && !cfg.api)) { alta(); return; }
     fijarUrl();
@@ -1806,8 +1835,12 @@
     if (p.quien && (PERSONAS.indexOf(p.quien) >= 0 || p.quien === 'panel')) guardar('quien', p.quien);
     if (p.firma && /^[0-9a-f]{20}$/i.test(p.firma)) guardar('firma', p.firma.toLowerCase());
     if (p.hecha) pendienteNfc = p.hecha;
-    if (!cfg.quien && pendienteNfc && cfg.clave) { cfg.quien = 'panel'; quienTemporal = true; }   // móvil sin dar de alta: pregunta quién
-    empezar();
+    recuperarAjustes().then(function (vista) {
+      copiaVista = vista;
+      if (!cfg.quien && pendienteNfc && cfg.clave) { cfg.quien = 'panel'; quienTemporal = true; }   // móvil sin dar de alta: pregunta quién
+      respaldar();
+      empezar();
+    });
   });
 
   // Refresco: cada 30 s si se ve la página; el reloj y los «hace…» cada 20 s sin pedir nada.

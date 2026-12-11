@@ -211,6 +211,7 @@
   }
 
   var reintentoClave = false;
+  var PREGUNTA_AMBOS = '¿Lo tuyo o todo?|✋ Lo mío=mio|✅ Todo=todo';   // igual que en Code.gs
   function recibir(r) {
     reintentoClave = false;
     datos = r;
@@ -1006,6 +1007,10 @@
         det.push('cada ' + t.cada + ' d');
       }
       if (t.lugar) det.push(esc(t.lugar));
+      if (t.medias && t.medias.length) {   // de los dos, a medias: «✋ Jesús ya · falta Carmen»
+        var faltan = PERSONAS.filter(function (p) { return t.medias.indexOf(p) < 0; });
+        det.push('<b>✋ ' + esc(t.medias.join(' y ')) + ' ya' + (faltan.length ? ' · falta ' + esc(faltan.join(' y ')) : '') + '</b>');
+      }
       var dur = t.min ? '<span class="dur">⏱ ' + esc(String(t.min)) + "'</span>" : '';
       return '<div class="t ' + color(t.r) + '" data-id="' + esc(t.id) + '"><div class="barra"></div>' +
         '<div class="cuerpo"><div class="nombre">' + (t.mia ? '<span title="Solo tuya">🔒</span> ' : '') + esc(t.nombre) + dur + '</div><div class="det">' + det.join(' · ') + '</div>' +
@@ -1533,11 +1538,14 @@
     var t = deTodas(id);
     if (!t) { avisar('⚠️ No encuentro esa tarea'); return; }
     var nota = notaTipo(t);
+    // «De los dos» (12 dic 2026): la pregunta «¿Lo tuyo o todo?»; solo tareas de la casa que no tienen otra pregunta.
+    var esAmbos = t.pregunta === PREGUNTA_AMBOS, puedeAmbos = t.tipo !== 'evento' && !t.mia && (!t.pregunta || esAmbos);
     abrir('<h2>✏️ ' + esc(t.nombre) + '</h2>' + (nota ? '<div class="nota">' + esc(nota) + '</div>' : '') +
       '<label>Nombre</label><input id="eNom" maxlength="60" value="' + esc(t.nombre) + '">' +
       (t.tipo === 'cada' ? '<label>Cada cuántos días toca</label><input id="eCada" type="number" inputmode="numeric" min="1" max="365" value="' + esc(t.cada || 7) + '">' : '') +
       '<label>Lugar (opcional)</label><input id="eLugar" maxlength="40" value="' + esc(t.lugar || '') + '">' +
       (t.tipo !== 'evento' ? '<label>Minutos que lleva (opcional: «10» o «10-15»)</label><input id="eMin" maxlength="7" inputmode="numeric" value="' + esc(t.min || '') + '">' : '') +
+      (puedeAmbos ? '<label class="solo"><input id="eAmbos" type="checkbox"' + (esAmbos ? ' checked' : '') + '> De los dos: cada uno quita lo suyo</label>' : '') +
       '<div class="fila"><button class="grande prin" data-ok>Guardar</button><button class="grande" data-cerrar>' +
       (desdeLista ? '← Volver' : 'Cancelar') + '</button></div>');
     $('hoja').onclick = function (ev) {
@@ -1552,6 +1560,7 @@
         if (!(c >= 1 && c <= 365)) { avisar('Pon de 1 a 365 días'); return $('eCada').focus(); }
         p.cada = c;
       }
+      if ($('eAmbos')) p.ambos = $('eAmbos').checked ? '1' : '0';
       if ($('eMin')) {
         p.min = $('eMin').value.replace(/\s+/g, '').replace(/['’´]+$/, '');
         if (p.min && !/^\d{1,3}(-\d{1,3})?$/.test(p.min)) { avisar('Minutos: «10» o «10-15»'); return $('eMin').focus(); }

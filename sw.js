@@ -1,5 +1,5 @@
 // Guarda la página para que abra al instante (y sin conexión muestre lo último). Los datos siempre se piden al servidor.
-var CACHE = 'hogar-v3';
+var CACHE = 'hogar-v4';
 var ARCHIVOS = ['./', 'index.html', 'manifest.json', 'icono.svg'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(ARCHIVOS); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) {

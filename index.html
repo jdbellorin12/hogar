@@ -66,6 +66,14 @@
   #aviso { position:fixed; left:50%; transform:translateX(-50%); bottom:80px; background:var(--tinta); color:#fff;
            padding:10px 14px; border-radius:10px; display:flex; gap:12px; align-items:center; z-index:6; max-width:92%; }
   #aviso[hidden] { display:none; }
+  /* Esperas (13 dic 2026): mientras se guarda algo no se puede tocar nada; al abrir o volver a la app, la lista de la
+     última vez se ve al momento pero atenuada y quieta hasta que llega la nueva (para no tocar lo que va a moverse). */
+  #ocupado { position:fixed; top:0; left:0; right:0; bottom:0; z-index:7; display:none; align-items:center; justify-content:center; }
+  html.ocupado #ocupado { display:flex; }
+  #ocupado span { opacity:0; animation:aparecer .2s .35s forwards; background:var(--tinta); color:#fff; padding:12px 18px; border-radius:12px; font-weight:600; }
+  @keyframes aparecer { to { opacity:1; } }
+  html.refrescando #avisos, html.refrescando #rapidos, html.refrescando #esperas, html.refrescando #tiempo, html.refrescando #lista,
+  html.refrescando footer { pointer-events:none; opacity:.5; transition:opacity .15s; }
   #aviso button { background:transparent; color:#ffd58a; border:0; padding:4px; font-weight:700; }
   .vacio { color:var(--suave); padding:30px 10px; text-align:center; grid-column:1/-1; }
   .nfc { font-size:.85em; word-break:break-all; background:#fff; border:1px solid var(--linea); border-radius:8px; padding:8px; margin:6px 0; }
@@ -156,6 +164,7 @@
 
 <div class="velo" id="velo" hidden><div class="hoja" id="hoja"></div></div>
 <div id="aviso" hidden><span id="avisoTxt"></span><button id="avisoBtn" hidden>Deshacer</button></div>
+<div id="ocupado"><span>⏳ Un momento…</span></div>
 
 <script>
 (function () {
@@ -193,7 +202,21 @@
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 
   // ---------- transporte: google.script.run (página servida por Apps Script) o fetch (web alojada fuera) ----------
+  // Mientras dura una llamada: «ocupado» (todo quieto) al guardar; «refrescando» (lista atenuada) al abrir o volver.
+  var esperando = { ocupado: 0, refrescando: 0 }, refrescoVisible = false;
+  function conEspera(clase, pr) {
+    var html = document.documentElement;
+    esperando[clase]++; html.classList.add(clase);
+    if (clase === 'refrescando') $('info').textContent = (cfg.quien || '') + ' · actualizando…';
+    function fin() { if (--esperando[clase] <= 0) { esperando[clase] = 0; html.classList.remove(clase); } }
+    return pr.then(function (r) { fin(); return r; }, function (e) { fin(); throw e; });
+  }
   function llamar(accion, extra) {
+    if (accion !== 'lista') return conEspera('ocupado', llamar0(accion, extra));
+    if (refrescoVisible) { refrescoVisible = false; return conEspera('refrescando', llamar0(accion, extra)); }
+    return llamar0(accion, extra);
+  }
+  function llamar0(accion, extra) {
     var p = { clave: cfg.clave, yo: cfg.quien };
     for (var k in extra) p[k] = extra[k];
     if (enGAS) {
@@ -218,7 +241,10 @@
     desfase = r.ahora - Date.now();
     if (r.url && enGAS) urlBase = r.url;
     ultimoError = '';
+    // Copia para abrir al momento la próxima vez (13 dic 2026): solo en este aparato y de quien lo usa.
+    if (!quienTemporal && cfg.quien) try { localStorage.setItem('hogar_datos', JSON.stringify({ q: cfg.quien, r: r })); } catch (e) {}
     pintar();
+    programarAvisoCerrar();
     return r;
   }
 
@@ -852,7 +878,9 @@
   // Parámetro «plan» para el servidor: «ventilar:vuelta:desde:hasta» (ms). '' sin previsión.
   function planParaServidor(h, ahora, a) {
     var p = planVentilar(h, ahora, a);
-    return p ? VENTILAR + ':' + p.c + ':' + p.desde + ':' + p.hasta : '';
+    // De día, amarilla desde las 9:00 (toca hoy), roja a las 20:00 (13 dic 2026: siempre la veían verde, porque solía
+    // hacerse antes de la hora buena). De noche (verano), verde hasta la hora de abrir.
+    return p ? VENTILAR + ':' + p.c + ':' + (p.modo === 'dia' ? p.c : p.desde) + ':' + p.hasta : '';
   }
   // Pone en la tarea el consejo y los minutos. Hasta su hora no aprieta (verde), aunque el servidor aún no tenga el plan.
   function ajustarVentilar(t, h, ahora, a, ropa) {
@@ -861,7 +889,8 @@
     if (!c) return t;
     var x = {}; for (var k in t) x[k] = t[k];
     x.clima = c.texto; x.min = String(c.trabajo); x.minMax = c.trabajo;
-    if (ahora < c.plan.desde) x.r = Math.min(t.r, 0.5);
+    if (c.plan.modo === 'noche' && ahora < c.plan.desde) x.r = Math.min(t.r, 0.5);
+    else if (ahora < c.plan.hasta) x.r = Math.max(t.r, 0.75 + 0.24 * (ahora - c.plan.c) / (c.plan.hasta - c.plan.c));   // aunque el servidor no tenga el plan
     return x;
   }
   // </clima>
@@ -978,6 +1007,7 @@
     var lista = datos.tareas.map(function (t) {
       var x = ajustarPorClima(t, consejo);
       try { x = ajustarVentilar(x, clima, ahora, aire, ropaDentro()); } catch (e) {}
+      if (x.id === VENTILAR && !x.hechaHoy) { var ven = ventilando(); if (ven) x.clima = lineaVentilando(ven, ahora); }
       if (x.id === 'calefactor-on') x.clima = '🔌 Programa el enchufe ' + horasTxt(horasCalefactor()) + ' (hasta las ' + hhmm(ahora + horasCalefactor() * HORA_MS) + ')';
       if (x.id === 'calefactor-off') x.clima = '¿Seca? Si no, 1 h más';
       if (x.id === 'sacar-ropa' && x.ref && ahora - x.ref > OLVIDADA_H * HORA_MS) x.clima = '😷 Lleva ' + Math.floor((ahora - x.ref) / HORA_MS) + ' h: mejor vuelve a lavarla';
@@ -1044,16 +1074,45 @@
   // «20.5/55>19/48 7' r7 f9» = dentro antes 20,5 °C y 55 % → después 19 °C y 48 % · abiertas 7 min · recomendaba 7 · fuera 9 °C.
   // Quitar (vaciar MEDIR_VENTILAR) cuando haya un par de semanas de datos.
   var MEDIR_VENTILAR = ['Jesús'];
-  function formMedidas(rec) {
-    function par(id, ph) { return '<input id="' + id + '" type="number" inputmode="decimal" step="0.1" placeholder="' + ph + '" style="width:30%">'; }
+  function parMedida(id, ph, val) { return '<input id="' + id + '" type="number" inputmode="decimal" step="0.1" placeholder="' + ph + '" style="width:30%"' + (val ? ' value="' + esc(val) + '"' : '') + '>'; }
+  function formMedidas(rec, antes) {   // antes: lo apuntado al abrir («🪟 Abro ya»), si lo hay
+    antes = antes || {};
     return '<p class="det">📏 Para ajustar los minutos (opcional): lo que marcan los sensores de dentro.</p>' +
-      '<label>Antes de abrir</label><div class="fila" style="margin-top:0;flex-wrap:nowrap">' + par('mT1', '°C') + par('mH1', '%') + '</div>' +
-      '<label>Al cerrar</label><div class="fila" style="margin-top:0;flex-wrap:nowrap">' + par('mT2', '°C') + par('mH2', '%') + '</div>' +
+      '<label>Antes de abrir</label><div class="fila" style="margin-top:0;flex-wrap:nowrap">' + parMedida('mT1', '°C', antes.t1) + parMedida('mH1', '%', antes.h1) + '</div>' +
+      '<label>Al cerrar</label><div class="fila" style="margin-top:0;flex-wrap:nowrap">' + parMedida('mT2', '°C') + parMedida('mH2', '%') + '</div>' +
       '<label>Minutos abiertas</label><input id="mMin" type="number" inputmode="numeric" min="1" max="600"' + (rec ? ' value="' + rec + '"' : '') + '>';
   }
+  function valorMedida(id) { var x = $(id) && $(id).value.replace(',', '.').trim(); return x === '' || isNaN(Number(x)) ? '' : String(Math.round(Number(x) * 10) / 10); }
+  // Ventilando (13 dic 2026): «🪟 Abro ya» guarda en este móvil cuándo se abrió y cuántos minutos tocan, para recordar
+  // mirar temperatura y humedad antes de abrir y al cerrar (y avisar de cerrar, si la app está abierta).
+  // { t: abierta desde, min: minutos (null = toda la noche), c: vuelta, t1, h1: lo medido al abrir }
+  function ventilando() {
+    try {
+      var v = JSON.parse(guardado('ventilando') || 'null'), t = datos && tarea(VENTILAR);
+      if (!v || !t || t.hechaHoy || (t.ref && v.c !== t.ref) || Date.now() + desfase - v.t > 14 * HORA_MS) return null;
+      return v;
+    } catch (e) { return null; }
+  }
+  var avisoCerrar = null;
+  function programarAvisoCerrar() {
+    clearTimeout(avisoCerrar);
+    var v = ventilando();
+    if (!v || !v.min) return;
+    var falta = v.t + v.min * 60000 - (Date.now() + desfase);
+    if (falta > 0) avisoCerrar = setTimeout(function () {
+      if (!ventilando()) return;
+      try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) {}
+      avisar('🪟 Cierra ya y mira 🌡️ y 💧');
+      pintar();
+    }, falta);
+  }
+  function lineaVentilando(v, ahora) {
+    if (!v.min) return '🪟 Abierta desde las ' + hhmm(v.t) + ' · al cerrar, mira 🌡️ y 💧';
+    var cierra = v.t + v.min * 60000;
+    return ahora >= cierra ? '⏰ Cierra ya y mira 🌡️ y 💧' : '🪟 Abierta · cierra a las ' + hhmm(cierra) + ' y mira 🌡️ y 💧';
+  }
   function notaMedidas(rec, fuera) {
-    function v(id) { var x = $(id) && $(id).value.replace(',', '.').trim(); return x === '' || isNaN(Number(x)) ? '' : String(Math.round(Number(x) * 10) / 10); }
-    var t1 = v('mT1'), h1 = v('mH1'), t2 = v('mT2'), h2 = v('mH2'), m = v('mMin');
+    var v = valorMedida, t1 = v('mT1'), h1 = v('mH1'), t2 = v('mT2'), h2 = v('mH2'), m = v('mMin');
     if (!t1 && !h1 && !t2 && !h2) return '';   // nada medido: como siempre
     return (t1 + '/' + h1 + '>' + t2 + '/' + h2 + ' ' + (m ? m + "'" : '') + (rec ? ' r' + rec : '') + (fuera !== null ? ' f' + fuera : '')).slice(0, 30);
   }
@@ -1095,15 +1154,22 @@
         var ocupado = o[1].split('+').some(function (n) { return libres[n] === false; });
         return '<button class="grande prin" data-nota="' + esc(o[1]) + '"' + (ocupado ? ' disabled' : '') + '>' + esc(o[0]) + '</button>';
       }).join('');
-    } else if (id === VENTILAR && MEDIR_VENTILAR.indexOf(persona) >= 0 && !t.hechaHoy) {
-      var rec = null, fueraT = null;
+    } else if (id === VENTILAR && persona && !t.hechaHoy) {
+      var rec = null, fueraT = null, noche = false, ven = ventilando(), mide = MEDIR_VENTILAR.indexOf(persona) >= 0;
       try {
         var cv = consejoVentilar(clima, Date.now() + desfase, aire, ropaDentro());
-        if (cv) rec = cv.plan.modo === 'noche' ? null : cv.min;
+        if (cv) { noche = cv.plan.modo === 'noche'; rec = noche ? null : cv.min; }
         var xa = clima && horaDe(clima, Date.now() + desfase); if (xa) fueraT = Math.round(xa.temp);
       } catch (e) {}
-      sub += formMedidas(rec);
-      botones = '<button class="grande prin" data-medir>✓ Hecha</button>';
+      if (ven) {   // ya abierta: al cerrar, mirar otra vez
+        var abiertos = Math.max(1, Math.round((Date.now() + desfase - ven.t) / 60000));
+        sub = esc(lineaVentilando(ven, Date.now() + desfase)) + (mide ? formMedidas(ven.min ? abiertos : null, ven) : '');
+        botones = '<button class="grande prin" data-medir>✓ Cerrada: hecha</button>';
+      } else {
+        sub += '<br>🌡️💧 Antes de abrir, mira la temperatura y la humedad de dentro.' + (mide ? formMedidas(rec) : '');
+        botones = '<button class="grande prin" data-abro>🪟 Abro ya' + (rec ? ' (' + rec + ' min)' : '') + '</button>' +
+          '<button class="grande" data-medir>✓ Ya está hecha</button>';
+      }
       $('hoja').dataset.rec = rec === null ? '' : rec; $('hoja').dataset.fuera = fueraT === null ? '' : fueraT;
     } else {
       botones = '<button class="grande prin" data-nota="">✓ Hecha</button>';
@@ -1127,6 +1193,13 @@
         if (id === 'calefactor-on' && !nt) nt = 'h' + horasCalefactor();   // las horas programadas en el enchufe
         cerrar(); marcar(id, persona, nt);
         if (id === 'calefactor-off' && nt === 'aun') setTimeout(function () { avisar('🔌 Enciéndelo 1 h más con el enchufe'); }, 2500);
+      }
+      if (b.hasAttribute('data-abro')) {
+        var da = $('hoja').dataset;
+        guardar('ventilando', JSON.stringify({ t: Date.now() + desfase, min: da.rec ? Number(da.rec) : null, c: t.ref || 0,
+          t1: valorMedida('mT1'), h1: valorMedida('mH1') }));
+        cerrar(); programarAvisoCerrar(); pintar();
+        return avisar(da.rec ? '🪟 Te aviso a las ' + hhmm(Date.now() + desfase + Number(da.rec) * 60000) + ' (con la app abierta)' : '🪟 Abierta: al cerrar, mira 🌡️ y 💧');
       }
       if (b.hasAttribute('data-medir')) {
         var d = $('hoja').dataset, nota = notaMedidas(d.rec ? Number(d.rec) : null, d.fuera === '' || d.fuera === undefined ? null : Number(d.fuera));
@@ -1679,6 +1752,17 @@
           }).join('') + '</tr>';
       }).join('') + '</table>';
     }
+    var g = r.gasto;   // consumos (13 dic 2026): valores típicos por lavado, no medidos (CONSUMO en Code.gs)
+    if (g && (g.agua || g.kwh || g.ventilar)) {
+      var num = function (x) { return String(x).replace('.', ','); };
+      html += '<div class="reparto"><div class="tit">💧 ' + num(g.agua) + ' L de agua · ⚡ ' + num(g.kwh) + ' kWh</div><div class="det">' +
+        [g.lavadoras && '🧺 ' + g.lavadoras + (g.lavadoras === 1 ? ' lavadora' : ' lavadoras'),
+         g.lavavajillas && '🍽️ ' + g.lavavajillas + ' lavavajillas',
+         g.fregados && '🧽 ' + g.fregados + ' a mano',
+         g.calefactorH && '🔌 ' + num(g.calefactorH) + ' h de calefactor',
+         g.ventilar && '🌬️ ' + g.ventilar + (g.ventilar === 1 ? ' ventilación' : ' ventilaciones')].filter(Boolean).join(' · ') +
+        '<br><small>Aproximado: consumos típicos de cada aparato.</small></div></div>';
+    }
     if (periodo === 'todo' && stats.primera) html += '<p>Desde el ' + new Date(stats.primera).toLocaleDateString('es-ES') + '.</p>';
     html += '</div><div class="fila"><button class="grande" data-historial>🕘 Historial</button>' +
       '<button class="grande" data-cerrar>Cerrar</button></div>';
@@ -1828,7 +1912,13 @@
     if (!cfg.clave || !cfg.quien || (!enGAS && !cfg.api)) { alta(); return; }
     fijarUrl();
     cargarClima(); cargarAire();
+    try {   // la lista de la última vez, al momento; luego llega la nueva
+      var g = JSON.parse(localStorage.getItem('hogar_datos') || 'null');
+      if (g && g.q === cfg.quien && g.r && g.r.tareas && !quienTemporal) { datos = g.r; desfase = 0; }
+    } catch (e) {}
+    if (!datos) $('lista').innerHTML = '<div class="vacio">⏳ Cargando…</div>';
     pintar();
+    refrescoVisible = true;
     cargar().then(function () {
       if (pendienteNfc) {
         var id = pendienteNfc; pendienteNfc = null;
@@ -1859,7 +1949,7 @@
   setInterval(function () { if (!document.hidden && cfg.clave && cfg.quien) cargar(); }, 30000);
   setInterval(pintar, 20000);
   setInterval(function () { if (!document.hidden) { cargarClima(); cargarAire(); } }, HORA_MS);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg.clave && cfg.quien) cargar(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg.clave && cfg.quien) { refrescoVisible = true; cargar(); } });
 
   // Panel: que la pantalla no se apague (si el navegador lo permite).
   function mantenerEncendida() {

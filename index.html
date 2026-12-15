@@ -216,9 +216,27 @@
     if (refrescoVisible) { refrescoVisible = false; return conEspera('refrescando', llamar0(accion, extra)); }
     return llamar0(accion, extra);
   }
+  // ---------- datos de uso (14 dic 2026) ----------
+  // Para ver qué funciona y qué no: se guardan en el aparato y se mandan con la siguiente lista (pestaña «Uso» de la
+  // hoja). Abrir (y lo que tarda en cargar), fichas abiertas y cerradas sin hacer nada, deshacer y errores. Nada más.
+  var USO_MAX = 80, USO_LOTE = 25, cargaDesde = 0, fichaId = null;
+  function usoCola() { try { return JSON.parse(localStorage.getItem('hogar_uso') || '[]'); } catch (e) { return []; } }
+  function uso(evento, id, dato) {
+    if (quienTemporal) return;
+    var c = usoCola(); c.push([Date.now() + desfase, evento, id || '', dato === undefined ? '' : dato]);
+    try { localStorage.setItem('hogar_uso', JSON.stringify(c.slice(-USO_MAX))); } catch (e) {}
+  }
   function llamar0(accion, extra) {
     var p = { clave: cfg.clave, yo: cfg.quien };
     for (var k in extra) p[k] = extra[k];
+    var lote = accion === 'lista' ? usoCola().slice(0, USO_LOTE) : [];
+    if (lote.length) p.uso = JSON.stringify(lote);
+    return llamar1(accion, p).then(function (r) {
+      if (lote.length) try { localStorage.setItem('hogar_uso', JSON.stringify(usoCola().slice(lote.length))); } catch (e) {}
+      return r;
+    });
+  }
+  function llamar1(accion, p) {
     if (enGAS) {
       return new Promise(function (ok, ko) {
         google.script.run.withSuccessHandler(ok)
@@ -257,17 +275,24 @@
       alta('La clave no vale. Pide el enlace de alta.'); return;
     }
     ultimoError = 'sin conexión';
+    uso('error', '', m.slice(0, 60));
     pintar();
     if (!/conexión|Failed to fetch|NetworkError/i.test(m)) avisar('⚠️ ' + m);
   }
 
   function cargar() {
-    var extra = {};
+    var extra = {}, desde = cargaDesde;
+    cargaDesde = 0;
     var planes = [];
     try { var pl = planParaServidor(clima, Date.now() + desfase, aire); if (pl) planes.push(pl); } catch (e) {}
     try { planes = planes.concat(planesDestender(datos, clima, aire, datos && datos.avisos, datos && datos.ajusteSecado)); } catch (e) {}
     if (planes.length) extra.plan = planes.join(',');
-    return llamar('lista', extra).then(recibir).catch(fallo);
+    return llamar('lista', extra).then(function (r) {
+      var ms = Date.now() - desde;
+      recibir(r);   // primero: así la hora del evento ya va con el reloj del servidor
+      if (desde) uso('abrir', '', ms);
+      return r;
+    }).catch(fallo);
   }
 
   // <clima> El tiempo para «Poner lavadora». Funciones puras: las prueba pruebas/probar_clima.js.
@@ -1051,7 +1076,10 @@
 
   // ---------- hojas (diálogos) ----------
   function abrir(html) { $('hoja').innerHTML = html; $('velo').hidden = false; }
-  function cerrar() { $('velo').hidden = true; $('hoja').innerHTML = ''; pase = ''; }
+  function cerrar() {
+    if (fichaId) { uso('cancelar', fichaId); fichaId = null; }
+    $('velo').hidden = true; $('hoja').innerHTML = ''; pase = '';
+  }
   $('velo').addEventListener('click', function (ev) { if (ev.target === $('velo') && cfg.clave && cfg.quien) cerrar(); });
 
   function tarea(id) {
@@ -1117,17 +1145,24 @@
     return (t1 + '/' + h1 + '>' + t2 + '/' + h2 + ' ' + (m ? m + "'" : '') + (rec ? ' r' + rec : '') + (fuera !== null ? ' f' + fuera : '')).slice(0, 30);
   }
 
+  // Marcar por otra persona (14 dic 2026, Jesús): «👤 Lo hizo Carmen» solo en su aparato. Queda a nombre de ella, sin
+  // ninguna nota: cuenta para sus estadísticas y su racha como si la hubiera marcado ella. Discreto: en el de Carmen no sale.
+  var POR_OTRA = { 'Jesús': 'Carmen' };
   function preguntarHecha(id, quienYa) {
     var t = tarea(id);
     if (!t) { avisar('⚠️ No encuentro esa tarea'); return; }
+    if (fichaId !== id) uso('ficha', id);
+    fichaId = id;
     var persona = quienYa || (PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '');
+    var otra = POR_OTRA[cfg.quien], porOtra = !!otra && persona === otra && quienYa === otra;
     var preg = leerPregunta(t.pregunta);
     var sub = t.pospuesta ? 'Pospuesta: vuelve ' + cuando(t.hasta) + '. ¿Ya está?' :
       t.hasta ? 'Aún no toca: ' + cuando(t.hasta) + '. ¿Ya está?' :
       t.ultima ? 'Última vez: ' + cuando(t.ultima) + (t.quien ? ' (' + esc(t.quien) + ')' : '') : '';
     var pendiente = datos.tareas.some(function (x) { return x.id === id; });
     var extra = '';
-    if (persona && t.pospuesta) extra = '<button class="grande" data-reanudar>▶ Que vuelva ya</button>';
+    if (porOtra) {}   // a nombre de la otra: solo marcarla (sin posponer)
+    else if (persona && t.pospuesta) extra = '<button class="grande" data-reanudar>▶ Que vuelva ya</button>';
     else if (persona && pendiente && t.tipo !== 'evento' && !t.hechaHoy)
       extra = (t.pos || 0) >= POSP_MAX ? '<button class="grande" disabled>⏸ Ya pospuesta ' + POSP_MAX + ' veces</button>' :
         '<button class="grande" data-posponer>⏸ Posponer</button>';
@@ -1174,13 +1209,16 @@
     } else {
       botones = '<button class="grande prin" data-nota="">✓ Hecha</button>';
     }
-    abrir('<h2>' + esc(t.nombre) + '</h2><p>' + sub + '</p><div class="fila">' + botones + '</div>' +
+    if (otra && !porOtra && persona === cfg.quien && t.tipo !== 'evento' && !t.mia && !t.hechaHoy)
+      extra += '<button class="grande" data-persona="' + esc(otra) + '">👤 Lo hizo ' + esc(otra) + '</button>';
+    abrir('<h2>' + esc(t.nombre) + (porOtra ? ' · 👤 ' + esc(otra) : '') + '</h2><p>' + sub + '</p><div class="fila">' + botones + '</div>' +
       (extra ? '<div class="fila">' + extra + '</div>' : '') +
       '<div class="fila"><button class="grande" data-editar>✏️ Editar</button><button class="grande" data-cerrar>Cancelar</button></div>');
     $('hoja').onclick = function (ev) {
       var b = ev.target.closest('button');
       if (!b || b.disabled) return;
       if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (!b.hasAttribute('data-persona')) fichaId = null;   // hace algo: no es una ficha cerrada sin más
       if (b.hasAttribute('data-editar')) return editarTarea(id);
       if (b.hasAttribute('data-posponer')) return elegirPosponer(id, persona);
       if (b.hasAttribute('data-reanudar')) {
@@ -1214,6 +1252,7 @@
     llamar('hecha', { id: id, quien: quien, nota: nota || '' }).then(function (r) {
       recibir(r);
       avisar((r.repetida ? 'Ya estaba marcada: ' : '✓ ') + (t ? t.nombre : id), r.repetida ? null : function () {
+        uso('deshacer', id);
         llamar('deshacer', { id: id }).then(function (r2) { recibir(r2); avisar('Deshecho'); }).catch(fallo);
       });
     }).catch(fallo);
@@ -1918,7 +1957,7 @@
     } catch (e) {}
     if (!datos) $('lista').innerHTML = '<div class="vacio">⏳ Cargando…</div>';
     pintar();
-    refrescoVisible = true;
+    refrescoVisible = true; cargaDesde = Date.now();
     cargar().then(function () {
       if (pendienteNfc) {
         var id = pendienteNfc; pendienteNfc = null;
@@ -1949,7 +1988,7 @@
   setInterval(function () { if (!document.hidden && cfg.clave && cfg.quien) cargar(); }, 30000);
   setInterval(pintar, 20000);
   setInterval(function () { if (!document.hidden) { cargarClima(); cargarAire(); } }, HORA_MS);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg.clave && cfg.quien) { refrescoVisible = true; cargar(); } });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg.clave && cfg.quien) { refrescoVisible = true; cargaDesde = Date.now(); cargar(); } });
 
   // Panel: que la pantalla no se apague (si el navegador lo permite).
   function mantenerEncendida() {

@@ -1097,11 +1097,11 @@
     return { titulo: partes[0], opciones: partes.slice(1).map(function (o) { var i = o.indexOf('='); return [o.slice(0, i), o.slice(i + 1)]; }) };
   }
 
-  // Medidas al ventilar (11 dic 2026, TEMPORAL): para comprobar si los minutos son los justos. Solo a Jesús (a Carmen le
+  // Medidas al ventilar (11 dic 2026, TEMPORAL): para comprobar si los minutos son los justos. Solo a Jesús al principio (17 dic 2026: también Carmen; antes: a Carmen le
   // daría pereza) y todo opcional: dejar en blanco = como siempre. Van a la nota del Registro, en corto (30 letras):
   // «20.5/55>19/48 7' r7 f9» = dentro antes 20,5 °C y 55 % → después 19 °C y 48 % · abiertas 7 min · recomendaba 7 · fuera 9 °C.
   // Quitar (vaciar MEDIR_VENTILAR) cuando haya un par de semanas de datos.
-  var MEDIR_VENTILAR = ['Jesús'];
+  var MEDIR_VENTILAR = ['Jesús', 'Carmen'];   // Carmen también desde el 17 dic 2026 (lo pidió Jesús)
   function parMedida(id, ph, val) { return '<input id="' + id + '" type="number" inputmode="decimal" step="0.1" placeholder="' + ph + '" style="width:30%"' + (val ? ' value="' + esc(val) + '"' : '') + '>'; }
   function formMedidas(rec, antes) {   // antes: lo apuntado al abrir («🪟 Abro ya»), si lo hay
     antes = antes || {};

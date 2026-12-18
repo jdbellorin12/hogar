@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Reloj">
+<meta name="theme-color" content="#0B0F4A"><title>Reloj: Ávila y Lechería</title>
+<style>
+*{box-sizing:border-box;margin:0}html,body{height:100%;background:#0B0F4A;font-family:-apple-system,Helvetica,Arial,sans-serif;overflow:hidden;-webkit-user-select:none}
+.c{position:relative;height:50%;overflow:hidden}.c svg{position:absolute;inset:0;width:100%;height:100%}
+.t{position:absolute;left:5vw;right:5vw;top:calc(env(safe-area-inset-top)*.5 + 2.2vh);font-size:max(4.2vw,15px);line-height:1.3;white-space:pre-line}
+.h{position:absolute;right:5vw;bottom:2vh;font-weight:700;font-size:min(17vw,11vh);padding:0 .12em;border-radius:.2em;letter-spacing:-.02em}
+.c:first-child .h{right:auto;left:5vw}.c:first-child .t{text-align:left}.c:last-child .t{text-align:right}
+.dk{color:#06243D}.lt{color:#fff}.c:last-child .h.dk{background:#ffffffb8}.c:last-child .h.lt{background:#0b1030b8}
+</style></head><body>
+<div class="c" id="c0"></div><div class="c" id="c1"></div>
+<script>
+// Reloj de Ávila y Lechería: hora, cielo y clima de ahora (Open-Meteo, gratis, sin cuenta ni claves). Solo hora y tiempo: nada personal.
+var CITIES=[{n:"Ávila",z:"Europe/Madrid",lat:40.66,lon:-4.70},{n:"Lechería",z:"America/Caracas",lat:10.19,lon:-64.69}];
+var SKY={day:{clear:["#4FB3FF","#C4ECFF"],cloud:["#9FB4C8","#D5DEE8"],rain:["#7F96AD","#B9C7D4"],snow:["#B9C8D8","#EAF1F7"],storm:["#5E6B84","#97A1B2"]},
+dusk:{clear:["#FF6F6B","#FFD27A"],cloud:["#C98E8E","#EBC9A8"],rain:["#9A7F8E","#D2AFA6"],snow:["#D8AFB5","#F3DCD0"],storm:["#5B4A63","#9A7E86"]},
+night:{clear:["#0B0F4A","#3B2C8F"],cloud:["#1A2048","#3A3F6E"],rain:["#121833","#2F3858"],snow:["#232C63","#4A5894"],storm:["#0A0D22","#232842"]}};
+var LEC={day:{morro:"#2FA36B",city:"#F2A08E",sea:"#1BB6CB",win:"#2E6A8E",road:"#5C6470",walk:"#EBDDD0",sand:"#F6D58E"},dusk:{morro:"#2A7A5E",city:"#D9607A",sea:"#F0788F",win:"#FFE08A",road:"#4E4660",walk:"#E3B3A6",sand:"#EDB57C"},night:{morro:"#0F3B3A",city:"#2A2A66",sea:"#0E3A66",win:"#FFD866",road:"#1B2046",walk:"#2E3A70",sand:"#3A4A7C"}};
+var AVI={day:{far:"#7E8FD6",land:"#A9C26A",wall:"#E3B05B"},dusk:{far:"#9A6FA8",land:"#B08A5A",wall:"#E08A4A"},night:{far:"#262A66",land:"#1D2A3F",wall:"#3A2F4F"}};
+var TINT={cloud:["#8C98A8",.25],rain:["#5A6C80",.4],storm:["#3A4256",.5],snow:["#FFFFFF",.3]};
+var W=[null,null],SNOW=null;
+function rgb(h){return[1,3,5].map(function(i){return parseInt(h.slice(i,i+2),16)})}
+function mix(a,b,t){var x=rgb(a),y=rgb(b);return"#"+x.map(function(v,i){return Math.round(v+(y[i]-v)*t).toString(16).padStart(2,"0")}).join("")}
+function tone(h,k){return TINT[k]?mix(h,TINT[k][0],TINT[k][1]):h}
+function kindOf(c){return c==null||c<=1?"clear":(c>=71&&c<=77)||c==85||c==86?"snow":c>=95?"storm":(c>=51&&c<=67)||(c>=80&&c<=82)?"rain":"cloud"}
+function emoji(code,k,ph){if(code==null)return"";return k=="clear"?(ph=="night"?"🌙":"☀️"):k=="cloud"?(code==2?"⛅":code==45||code==48?"🌫️":"☁️"):{rain:"🌧️",snow:"🌨️",storm:"⛈️"}[k]}
+function wall(ms,z){var p={};new Intl.DateTimeFormat("en-US",{timeZone:z,year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",hourCycle:"h23"}).formatToParts(new Date(ms)).forEach(function(o){if(o.type!="literal")p[o.type]=+o.value});return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute)}
+function el(t,a,c){return"<"+t+" "+Object.keys(a).map(function(k){return k+'="'+a[k]+'"'}).join(" ")+(c==null?"/>":">"+c+"</"+t+">")}
+function poly(pts,fill){return el("polygon",{points:pts.map(function(p){return p[0]+","+p[1]}).join(" "),fill:fill})}
+function avila(ph,k){var s=AVI[ph],col=function(x){return tone(x,k)},n=ph=="night",frac=SNOW==null||SNOW<.02?0:Math.min(1,SNOW/.4),o="";
+ var far=[[0,66],[12,60],[20,64],[34,52],[41,58],[50,50],[57,57],[66,53],[76,61],[86,56],[100,64],[100,80],[0,80]];
+ o+=poly(far,col(s.far));
+ if(frac){[[34,52],[50,50],[66,53],[12,60],[86,56]].forEach(function(p){var u=.2+.7*frac,w=8*u,h=7*u;o+=poly([[p[0],p[1]],[p[0]+w,p[1]+h],[p[0],p[1]+h*.7],[p[0]-w,p[1]+h]],n?"#FFE9A8":"#fff")})}
+ var wl="M0,100 L0,77";for(var j=0;j<8;j++){var a=j*12.5;wl+=" L"+a+",77 L"+(a+6.2)+",77 L"+(a+6.2)+",80 L"+(a+12.5)+",80 L"+(a+12.5)+",77"}wl+=" L100,100 Z";
+ o+=el("path",{d:wl,fill:col(s.wall)});
+ [[6,18,62],[34,41,69],[58,65,69],[81,88,69]].forEach(function(t){o+=el("rect",{x:t[0],y:t[2],width:t[1]-t[0],height:100-t[2],fill:col(s.wall)})});
+ if(n)[62,70,78,86,94].forEach(function(x){o+=el("rect",{x:x,y:84,width:1.4,height:4,fill:"#FFD866"})});
+ return el("svg",{viewBox:"0 0 100 100",preserveAspectRatio:"none"},el("rect",{x:0,y:80,width:100,height:20,fill:col(s.land)})+o)}
+function lecheria(ph,k){var s=LEC[ph],col=function(x){return tone(x,k)},win=ph=="night"?"#FFD866":col(s.win),o="";
+ o+=el("rect",{x:0,y:62,width:100,height:38,fill:col(s.sea)});
+ var B=[[0,6,50],[6,12,36],[12,18,44],[18,24,30],[24,30,40]];
+ B.forEach(function(b){o+=el("rect",{x:b[0],y:b[2],width:b[1]-b[0],height:62-b[2],fill:col(s.city)});
+  for(var j=0;j<2;j++)for(var y=b[2]+4;y<58;y+=6)o+=el("rect",{x:b[0]+1.4+j*2.4,y:y,width:1.3,height:2.6,fill:win})});
+ o+=el("path",{d:"M38,62 Q47,56 60,46 Q72,40 82,50 Q92,56 100,58 L100,62 Z",fill:col(s.morro)});
+ o+=poly([[0,78],[93,78],[32,100],[0,100]].map(function(p){return[p[0]*.56,p[1]]}),col(s.sand));
+ o+=poly([[0,78],[52,78],[28,86],[0,86]],col(s.walk));o+=poly([[0,78],[52,78],[50,80],[0,80]],col(s.road));
+ return el("svg",{viewBox:"0 0 100 100",preserveAspectRatio:"none"},o)}
+function draw(){var now=Date.now(),here=wall(now,CITIES[0].z);
+ CITIES.forEach(function(c,i){var there=wall(now,c.z),h=new Date(there).getUTCHours(),off=(there-here)/60000,w=W[i]||{},code=w.code==null?null:w.code,k=kindOf(code);
+  var ph=h>=7&&h<17?"day":(h>=5&&h<7)||(h>=17&&h<20)?"dusk":"night",sk=SKY[ph][k],dark=ph=="night"||k=="storm";
+  var time=new Intl.DateTimeFormat("es-ES",{timeZone:c.z,hour:"numeric",minute:"2-digit",hourCycle:"h23"}).format(new Date(now));
+  var wd=new Intl.DateTimeFormat("es-ES",{timeZone:c.z,weekday:"short"}).format(new Date(now)).replace(".","");
+  var hs=Math.floor(Math.abs(off)/60)+(off%60?":"+String(Math.abs(off%60)).padStart(2,"0"):""),ap=off?(off>0?"+":"-")+hs+"h":"";
+  var temp=w.temp==null?"":Math.round(w.temp)+"ºC",l2=[temp,emoji(code,k,ph)].filter(Boolean).join(i?" ":" - ")||" ";
+  var gr="linear-gradient(to bottom,"+sk[0]+","+sk[1]+(i==0?","+tone(AVI[ph].land,k):"")+")";
+  var box=document.getElementById("c"+i);box.style.background=gr;
+  var cls=dark||(i==1&&false)?"lt":"dk";
+  var txt=i==0?(wd?c.n+" - "+wd:c.n)+"\n"+l2:c.n+" - "+wd+"\n"+l2+"\n"+(ap||" ");
+  box.innerHTML=(i==0?avila(ph,k):lecheria(ph,k))+'<div class="t '+cls+'">'+txt.replace(/&/g,"&amp;").replace(/</g,"&lt;")+'</div><div class="h '+cls+'">'+time+'</div>'});}
+function load(){var url="https://api.open-meteo.com/v1/forecast?latitude=40.66,10.19,40.25&longitude=-4.70,-64.69,-5.30&current=temperature_2m,weather_code,snow_depth";
+ fetch(url).then(function(r){return r.json()}).then(function(d){var l=Array.isArray(d)?d:[d];W=[0,1].map(function(i){return{temp:l[i]&&l[i].current?l[i].current.temperature_2m:null,code:l[i]&&l[i].current?l[i].current.weather_code:null}});SNOW=l[2]&&l[2].current?l[2].current.snow_depth:null;draw()}).catch(function(){})}
+draw();load();setInterval(draw,10000);setInterval(load,15*60000);
+</script></body></html>

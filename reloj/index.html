@@ -10,7 +10,7 @@
 .t{position:absolute;left:5vw;right:5vw;top:calc(env(safe-area-inset-top)*.5 + 2.2vh);font-size:max(4.2vw,15px);line-height:1.3;white-space:pre-line}
 .h{position:absolute;right:5vw;bottom:2vh;font-weight:700;font-size:min(17vw,11vh);padding:0 .12em;border-radius:.2em;letter-spacing:-.02em}
 .c:first-child .h{right:auto;left:5vw}.c:first-child .t{text-align:left}.c:last-child .t{text-align:right}
-.dk{color:#06243D}.lt{color:#fff}.c:last-child .h.dk{background:#ffffffb8}.c:last-child .h.lt{background:#0b1030b8}
+.h small{font-size:.32em;margin-left:.2em;font-weight:600}.dk{color:#06243D}.lt{color:#fff}.c:last-child .h.dk{background:#ffffffb8}.c:last-child .h.lt{background:#0b1030b8}
 </style></head><body>
 <div class="c" id="c0"></div><div class="c" id="c1"></div>
 <script>
@@ -52,7 +52,9 @@ function lecheria(ph,k){var s=LEC[ph],col=function(x){return tone(x,k)},win=ph==
 function draw(){var now=Date.now(),here=wall(now,CITIES[0].z);
  CITIES.forEach(function(c,i){var there=wall(now,c.z),h=new Date(there).getUTCHours(),off=(there-here)/60000,w=W[i]||{},code=w.code==null?null:w.code,k=kindOf(code);
   var ph=h>=7&&h<17?"day":(h>=5&&h<7)||(h>=17&&h<20)?"dusk":"night",sk=SKY[ph][k],dark=ph=="night"||k=="storm";
-  var time=new Intl.DateTimeFormat("es-ES",{timeZone:c.z,hour:"numeric",minute:"2-digit",hourCycle:"h23"}).format(new Date(now));
+  var H24=/[?&]24/.test(location.search),pieces=new Intl.DateTimeFormat("en-US",{timeZone:c.z,hour:"numeric",minute:"2-digit",hour12:!H24,hourCycle:H24?"h23":"h12"}).formatToParts(new Date(now)),hh="",mm="",pm="";
+  pieces.forEach(function(o){if(o.type=="hour")hh=o.value;if(o.type=="minute")mm=o.value;if(o.type=="dayPeriod")pm=o.value});
+  var time=hh+":"+mm+(pm?"<small>"+pm+"</small>":"");
   var wd=new Intl.DateTimeFormat("es-ES",{timeZone:c.z,weekday:"short"}).format(new Date(now)).replace(".","");
   var hs=Math.floor(Math.abs(off)/60)+(off%60?":"+String(Math.abs(off%60)).padStart(2,"0"):""),ap=off?(off>0?"+":"-")+hs+"h":"";
   var temp=w.temp==null?"":Math.round(w.temp)+"ºC",l2=[temp,emoji(code,k,ph)].filter(Boolean).join(i?" ":" - ")||" ";

@@ -1088,7 +1088,8 @@
     var sinAviso = enGAS && WEB_FUERA && urlBase && cfg.clave && cfg.quien && !quienTemporal ? '<a class="aviso" target="_top" href="' + esc(WEB_FUERA + '#' +
       ['clave=' + encodeURIComponent(cfg.clave), 'quien=' + encodeURIComponent(cfg.quien), cfg.firma ? 'firma=' + cfg.firma : '', 'api=' + encodeURIComponent(urlBase)]
         .filter(Boolean).join('&')) + '">✨ Abrir sin el aviso de Google ›</a>' : '';
-    $('avisos').innerHTML = sinAviso + (datos.viaje ? '<div data-viaje>✈️ De viaje desde ' + cuando(datos.viaje) + ' · todo en pausa. <b>¿Ya estáis?</b></div>' : '') + (datos.avisos || []).filter(function (av) { return av.hasta > ahora && av.desde < av.hasta; }).map(function (av) {
+    $('avisos').innerHTML = sinAviso + (datos.viaje ? '<div data-viaje>✈️ De viaje desde ' + cuando(datos.viaje) + ' · todo en pausa. <b>¿Ya estáis?</b></div>' :
+      (datos.viajeros || []).map(function (v) { return '<div data-viaje>✈️ ' + (v.quien === cfg.quien ? 'De viaje' : esc(v.quien) + ' de viaje') + ' desde ' + cuando(v.desde) + '</div>'; }).join('')) + (datos.avisos || []).filter(function (av) { return av.hasta > ahora && av.desde < av.hasta; }).map(function (av) {
       // Se toca y abre el aviso oficial de la AEMET (12 dic 2026).
       var web = /^https:\/\/(www\.)?(aemet\.es|meteoalarm\.org)\//.test(av.web || '') ? av.web : 'https://www.aemet.es/es/eltiempo/prediccion/avisos';
       return '<a class="aviso" href="' + esc(web) + '" target="_blank" rel="noopener">' + esc(textoAviso(av, ahora)) + ' ›</a>';
@@ -1363,7 +1364,8 @@
   function hechaAlMomento(d, id, quien, nota, ahora) {
     var x = buscarEn(d.tareas, id) || buscarEn(d.esperas, id);
     if (!x) return;   // botón rápido (evento): lo que despierta lo trae la respuesta
-    if (nota === 'mio' && (x.medias || []).concat([quien]).filter(function (q, i, l) { return l.indexOf(q) === i; }).length < PERSONAS.length) {
+    var fuera = (d.viajeros || []).map(function (v) { return v.quien; });   // el que está de viaje no hace falta
+    if (nota === 'mio' && (x.medias || []).concat([quien], fuera).filter(function (q, i, l) { return l.indexOf(q) === i; }).length < PERSONAS.length) {
       x.medias = (x.medias || []).concat([quien]);   // de los dos: falta el otro
       return;
     }
@@ -1534,20 +1536,35 @@
 
   // ---------- De viaje (12 dic 2026) ----------
   // ✈️: pausa tareas, racha y recomendaciones; a la vuelta, sin deudas (lo hace el servidor).
+  // De uno solo (20 dic 2026): se pausan sus tareas personales y su racha; las de los dos valen con lo del que se queda.
   function abrirViaje() {
-    var de = datos && datos.viaje;
-    abrir(de ? '<h2>✈️ De viaje</h2><p>Desde ' + cuando(de) + '. ¿Ya estáis en casa?</p><div class="fila"><button class="grande prin" data-v="vuelta">🏠 Ya estamos en casa</button></div>'
-      : '<h2>✈️ ¿Os vais?</h2><p>Se pausan las tareas, la racha y los consejos hasta que volváis. Al volver, nada sale atrasado.</p>' +
-        '<div class="fila"><button class="grande prin" data-v="ida">✈️ Nos vamos</button></div>');
+    var de = datos && datos.viaje, yo = PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '';
+    var otro = yo ? PERSONAS.filter(function (p) { return p !== yo; })[0] : '';
+    var fuera = {}; (datos && datos.viajeros || []).forEach(function (v) { fuera[v.quien] = v.desde; });
+    function boton(v, quien, txt, prin) { return '<button class="grande' + (prin ? ' prin' : '') + '" data-v="' + v + '" data-q="' + esc(quien) + '">' + txt + '</button>'; }
+    if (de) abrir('<h2>✈️ De viaje</h2><p>Desde ' + cuando(de) + '. ¿Ya estáis en casa?</p><div class="fila">' + boton('vuelta', '', '🏠 Ya estamos en casa', true) + '</div>');
+    else {
+      var vueltas = PERSONAS.filter(function (p) { return fuera[p]; }).map(function (p) {
+        return boton('vuelta', p, '🏠 ' + (p === yo ? 'Ya estoy en casa' : 'Ya ha vuelto ' + esc(p)) + ' <span class="det">(fuera desde ' + cuando(fuera[p]) + ')</span>', true);
+      });
+      var idas = [boton('ida', '', '✈️ Nos vamos los dos', !vueltas.length)];
+      if (yo && !fuera[yo]) idas.push(boton('ida', yo, '✈️ Me voy yo'));
+      if (otro && !fuera[otro]) idas.push(boton('ida', otro, '✈️ Se va ' + esc(otro)));
+      abrir('<h2>✈️ De viaje</h2><p>Los dos: se pausa todo hasta que volváis. Uno solo: sus tareas personales y su racha; ' +
+        'lo de los dos vale con lo del que se queda. Al volver, nada sale atrasado.</p>' +
+        (vueltas.length ? '<div class="fila">' + vueltas.join('') + '</div>' : '') + '<div class="fila">' + idas.join('') + '</div>');
+    }
     $('hoja').innerHTML += '<div class="fila"><button class="grande" data-cerrar>Cancelar</button></div>';
     $('hoja').onclick = function (ev) {
       var b = ev.target.closest('button');
       if (!b) return;
       if (b.hasAttribute('data-cerrar')) return cerrar();
-      var v = b.getAttribute('data-v');
+      var v = b.getAttribute('data-v'), q = b.getAttribute('data-q') || '';
       if (!v) return;
       cerrar(); avisar('Guardando…');
-      llamar('viaje', { estado: v }).then(function (r) { recibir(r); avisar(v === 'ida' ? '✈️ ¡Buen viaje!' : '🏠 Bienvenidos'); }).catch(fallo);
+      llamar('viaje', q ? { estado: v, viajero: q } : { estado: v }).then(function (r) {
+        recibir(r); avisar(v === 'ida' ? '✈️ ¡Buen viaje!' : q ? '🏠 ¡De vuelta!' : '🏠 Bienvenidos');
+      }).catch(fallo);
     };
   }
 

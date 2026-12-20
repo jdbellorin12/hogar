@@ -75,6 +75,7 @@
   html.refrescando #avisos, html.refrescando #rapidos, html.refrescando #esperas, html.refrescando #tiempo, html.refrescando #lista,
   html.refrescando footer { pointer-events:none; opacity:.5; transition:opacity .15s; }
   #aviso button { background:transparent; color:#ffd58a; border:0; padding:4px; font-weight:700; }
+  #aviso #avisoX { color:#fff; opacity:.7; padding:4px 2px 4px 10px; }
   .vacio { color:var(--suave); padding:30px 10px; text-align:center; grid-column:1/-1; }
   .nfc { font-size:.85em; word-break:break-all; background:#fff; border:1px solid var(--linea); border-radius:8px; padding:8px; margin:6px 0; }
   .sel { -webkit-user-select:all; user-select:all; }
@@ -163,7 +164,7 @@
 </footer>
 
 <div class="velo" id="velo" hidden><div class="hoja" id="hoja"></div></div>
-<div id="aviso" hidden><span id="avisoTxt"></span><button id="avisoBtn" hidden>Deshacer</button></div>
+<div id="aviso" hidden><span id="avisoTxt"></span><button id="avisoBtn" hidden>Deshacer</button><button id="avisoX" aria-label="Cerrar">✕</button></div>
 <div id="ocupado"><span>⏳ Un momento…</span></div>
 
 <script>
@@ -1500,8 +1501,9 @@
     $('avisoBtn').hidden = !deshacer;
     $('avisoBtn').onclick = function () { $('aviso').hidden = true; if (deshacer) deshacer(); };
     $('aviso').hidden = false;
+    $('avisoX').onclick = function () { clearTimeout(temporizador); $('aviso').hidden = true; };   // ✕: cerrarlo ya (Jesús, 20 dic 2026)
     clearTimeout(temporizador);
-    temporizador = setTimeout(function () { $('aviso').hidden = true; }, deshacer ? 12000 : 3500);
+    temporizador = setTimeout(function () { $('aviso').hidden = true; }, deshacer ? 8000 : 3500);
   }
 
   function alta(msg) {

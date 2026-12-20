@@ -75,6 +75,7 @@
   html.refrescando #avisos, html.refrescando #rapidos, html.refrescando #esperas, html.refrescando #tiempo, html.refrescando #lista,
   html.refrescando footer { pointer-events:none; opacity:.5; transition:opacity .15s; }
   #aviso button { background:transparent; color:#ffd58a; border:0; padding:4px; font-weight:700; }
+  #aviso #avisoX { color:#fff; opacity:.7; padding:4px 2px 4px 10px; }
   .vacio { color:var(--suave); padding:30px 10px; text-align:center; grid-column:1/-1; }
   .nfc { font-size:.85em; word-break:break-all; background:#fff; border:1px solid var(--linea); border-radius:8px; padding:8px; margin:6px 0; }
   .sel { -webkit-user-select:all; user-select:all; }
@@ -163,7 +164,7 @@
 </footer>
 
 <div class="velo" id="velo" hidden><div class="hoja" id="hoja"></div></div>
-<div id="aviso" hidden><span id="avisoTxt"></span><button id="avisoBtn" hidden>Deshacer</button></div>
+<div id="aviso" hidden><span id="avisoTxt"></span><button id="avisoBtn" hidden>Deshacer</button><button id="avisoX" aria-label="Cerrar">✕</button></div>
 <div id="ocupado"><span>⏳ Un momento…</span></div>
 
 <script>
@@ -974,6 +975,12 @@
     if (Math.abs(dias) <= 6) return ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getDay()] + ' ' + hhmm(ts);
     return d.getDate() + '/' + (d.getMonth() + 1) + ' ' + hhmm(ts);
   }
+  // Lo que espera a la mañana (pasado a las 8:00 o pospuesto a «Mañana»): «mañana», sin la hora (Jesús, 20 dic 2026).
+  function cuandoVuelve(ts) {
+    var d = new Date(ts), ahora = Date.now() + desfase;
+    if (ts > ahora && ts - ahora <= DIA && d.getHours() === HORA_NORMAL_DESDE && d.getMinutes() === 0) return 'mañana';
+    return cuando(ts);
+  }
 
   var ICONOS = { comida: '🍽️', lavavajillas: '▶️', lavadora: '🧺' };
   var TIEMPOS = [5, 15, 30, 60];
@@ -1025,7 +1032,7 @@
       if (e.id === 'destender-' + FUERA) try { ojo = avisoFuera(clima, ahora, e.hasta); } catch (er) {}
       return '<div class="espera' + (e.pospuesta ? ' pos' : '') + '" data-id="' + esc(e.id) + '">' + (e.pospuesta ? '⏸ ' : '⏳ ') +
         (e.mia ? '🔒 ' : '') + esc(e.nombre) + (e.lugar ? ' (' + esc(e.lugar) + ')' : '') +
-        ' · ' + (e.pospuesta ? 'vuelve ' : '') + '<b>' + cuando(e.hasta) + '</b>' + (ojo ? ' · ' + esc(ojo) : '') + '</div>';
+        ' · ' + (e.pospuesta ? 'vuelve ' : '') + '<b>' + cuandoVuelve(e.hasta) + '</b>' + (ojo ? ' · ' + esc(ojo) : '') + '</div>';
     }).join('');
     var consejo = null;
     try { consejo = consejoClima(clima, ahora, datos.tendederos); } catch (e) {}
@@ -1156,8 +1163,8 @@
     var persona = quienYa || (PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '');
     var otra = POR_OTRA[cfg.quien], porOtra = !!otra && persona === otra && quienYa === otra;
     var preg = leerPregunta(t.pregunta);
-    var sub = t.pospuesta ? 'Pospuesta: vuelve ' + cuando(t.hasta) + '. ¿Ya está?' :
-      t.hasta ? 'Aún no toca: ' + cuando(t.hasta) + '. ¿Ya está?' :
+    var sub = t.pospuesta ? 'Pospuesta: vuelve ' + cuandoVuelve(t.hasta) + '. ¿Ya está?' :
+      t.hasta ? 'Aún no toca: ' + cuandoVuelve(t.hasta) + '. ¿Ya está?' :
       t.ultima ? 'Última vez: ' + cuando(t.ultima) + (t.quien ? ' (' + esc(t.quien) + ')' : '') : '';
     var pendiente = datos.tareas.some(function (x) { return x.id === id; });
     var extra = '';
@@ -1308,7 +1315,7 @@
     avisar('Guardando…');
     llamar('posponer', { id: id, quien: quien, hasta: Math.round(hasta) }).then(function (r) {
       recibir(r);
-      avisar('⏸ ' + (t ? t.nombre : id) + ' · vuelve ' + cuando(r.hasta || hasta), function () {
+      avisar('⏸ ' + (t ? t.nombre : id) + ' · vuelve ' + cuandoVuelve(r.hasta || hasta), function () {
         llamar('reanudar', { id: id }).then(function (r2) { recibir(r2); avisar('Deshecho'); }).catch(fallo);
       });
     }).catch(fallo);
@@ -1448,7 +1455,7 @@
   }
   function estadoLavavajillas() {
     var e = buscarEn(datos.esperas, 'descargar');
-    if (e && !e.pospuesta) return { txt: 'en marcha, a descargar ' + cuando(e.hasta), corto: 'descargar ' + hhmm(e.hasta), ocupado: true };
+    if (e && !e.pospuesta) return { txt: 'en marcha, a descargar ' + cuandoVuelve(e.hasta), corto: 'descargar ' + (cuandoVuelve(e.hasta) === 'mañana' ? 'mañana' : hhmm(e.hasta)), ocupado: true };
     if (buscarEn(datos.tareas, 'descargar') || e) return { txt: 'limpio: a descargar', corto: 'descargar', ocupado: true };
     if (buscarEn(datos.tareas, 'platos')) return { txt: 'por cargar', corto: '', ocupado: false };
     return { txt: 'libre', corto: '', ocupado: false };
@@ -1467,7 +1474,7 @@
       var t = buscarEn(datos.tareas, d.id), e = buscarEn(datos.esperas, d.id), orden, txt;
       if (t && t.opcional) { orden = 5; txt = '⚪ ' + esc(d.nombre) + ' · si hay'; }
       else if (t && toca(t)) { orden = 0 - (t.r || 0); txt = (t.r >= 1 ? '🔴' : t.r >= 0.75 ? '🟠' : '🟢') + ' <b>' + esc(d.nombre) + '</b>' + (t.minMax ? ' · ' + fmtMin(t.minMax) : ''); }
-      else if (e) { orden = 10; txt = '⏳ ' + esc(d.nombre) + ' · ' + cuando(e.hasta); }
+      else if (e) { orden = 10; txt = '⏳ ' + esc(d.nombre) + ' · ' + cuandoVuelve(e.hasta); }
       else { orden = 20; txt = '✓ ' + esc(d.nombre) + (d.ultima ? ' · ' + cuando(d.ultima) : ''); }
       return { orden: orden, html: '<div class="colada fila-t" data-t="' + esc(d.id) + '">' + txt + '</div>' };
     }).sort(function (a, b) { return a.orden - b.orden; });
@@ -1494,8 +1501,9 @@
     $('avisoBtn').hidden = !deshacer;
     $('avisoBtn').onclick = function () { $('aviso').hidden = true; if (deshacer) deshacer(); };
     $('aviso').hidden = false;
+    $('avisoX').onclick = function () { clearTimeout(temporizador); $('aviso').hidden = true; };   // ✕: cerrarlo ya (Jesús, 20 dic 2026)
     clearTimeout(temporizador);
-    temporizador = setTimeout(function () { $('aviso').hidden = true; }, deshacer ? 12000 : 3500);
+    temporizador = setTimeout(function () { $('aviso').hidden = true; }, deshacer ? 8000 : 3500);
   }
 
   function alta(msg) {

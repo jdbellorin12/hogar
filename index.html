@@ -65,7 +65,7 @@
   input { font:inherit; padding:10px 12px; border:1px solid var(--linea); border-radius:10px; width:100%; background:#fff; }
   label { display:block; margin:10px 0 4px; color:var(--suave); font-size:.9em; }
   #aviso { position:fixed; left:50%; transform:translateX(-50%); bottom:80px; background:var(--tinta); color:#fff;
-           padding:10px 14px; border-radius:10px; display:flex; gap:12px; align-items:center; z-index:6; max-width:92%; }
+           padding:10px 14px; border-radius:10px; display:flex; gap:12px; align-items:center; z-index:6; width:max-content; max-width:92%; }
   #aviso[hidden] { display:none; }
   /* Esperas (13 dic 2026): mientras se guarda algo no se puede tocar nada; al abrir o volver a la app, la lista de la
      última vez se ve al momento pero atenuada y quieta hasta que llega la nueva (para no tocar lo que va a moverse). */
@@ -175,6 +175,7 @@
   // La misma página fuera de Google, sin su aviso de arriba (web/ en GitHub Pages). '' = aún no hay.
   var WEB_FUERA = 'https://jdbellorin12.github.io/hogar/';
   var PERSONAS = ['Jesús', 'Carmen'];
+  var LOS_DOS = 'Jesús y Carmen';   // hecha por los dos: una sola fila con este «quien» (igual que en Code.gs)
   var DIA = 86400000;
   var cfg = { clave: guardado('clave'), quien: guardado('quien'), api: guardado('api'), firma: guardado('firma') };
   var datos = null, desfase = 0, urlBase = '', ultimoError = '';
@@ -1052,7 +1053,9 @@
   var TIEMPOS = [5, 15, 30, 60];
   var filtroMin = 0;   // «¿Cuánto tiempo tienes?»: 0 = sin filtro
 
-  function fmtMin(n) { return n < 60 ? n + "'" : Math.floor(n / 60) + ' h' + (n % 60 ? ' ' + (n % 60) + "'" : ''); }
+  function fmtNum(x) { return String(Math.round(x * 10) / 10).replace('.', ','); }   // 3.5 → «3,5» (a medias entre los dos)
+  function fmtMin(n) { return n < 60 ? fmtNum(n) + "'" : Math.floor(n / 60) + ' h' + (n % 60 ? ' ' + fmtNum(n % 60) + "'" : ''); }
+  function fmtTareas(n) { return fmtNum(n) + (n === 1 ? ' tarea' : ' tareas'); }
   function toca(t) { return t.tipo === 'diaria' ? !t.hechaHoy : t.tipo === 'tras' ? true : t.r >= 0.75; }
 
   // Lo más urgente que quepa en «min» minutos (las tareas sin duración no entran).
@@ -1222,6 +1225,17 @@
   // Marcar por otra persona (14 dic 2026, Jesús): «👤 Lo hizo Carmen» solo en su aparato. Queda a nombre de ella, sin
   // ninguna nota: cuenta para sus estadísticas y su racha como si la hubiera marcado ella. Discreto: en el de Carmen no sale.
   var POR_OTRA = { 'Jesús': 'Carmen' };
+  // Hecha por los dos (21 dic 2026, Jesús): «👥 La hicimos los dos», en los dos móviles. La cierra entera de una vez, también
+  // las de «cada uno quita lo suyo» (que no es lo mismo: ahí «✋ Lo mío» es solo una parte). Si la tarea pregunta algo,
+  // primero la misma pregunta de siempre. No sale en las personales, los botones rápidos, si ya está hecha hoy (y no vuelve a
+  // tocar) ni si uno está de viaje.
+  function puedenLosDos(t) {
+    if (PERSONAS.indexOf(cfg.quien) < 0 || t.tipo === 'evento' || t.mia || t.hechaHoy) return false;
+    if (datos.viaje || (datos.viajeros || []).length) return false;
+    var ahora = Date.now() + desfase, x = buscarEn(datos.tareas, t.id);
+    var hoy = t.ultima && new Date(t.ultima).toDateString() === new Date(ahora).toDateString();
+    return !hoy || !!buscarEn(datos.esperas, t.id) || !!(x && toca(x));
+  }
   function preguntarHecha(id, quienYa) {
     var t = tarea(id);
     if (!t) { avisar('⚠️ No encuentro esa tarea'); return; }
@@ -1229,13 +1243,14 @@
     fichaId = id;
     var persona = quienYa || (PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '');
     var otra = POR_OTRA[cfg.quien], porOtra = !!otra && persona === otra && quienYa === otra;
+    var porDos = quienYa === LOS_DOS, ambosT = t.pregunta === PREGUNTA_AMBOS;
     var preg = leerPregunta(t.pregunta);
     var sub = t.pospuesta ? 'Pospuesta: vuelve ' + cuandoVuelve(t.hasta) + '. ¿Ya está?' :
       t.hasta ? 'Aún no toca: ' + cuandoVuelve(t.hasta) + '. ¿Ya está?' :
       t.ultima ? 'Última vez: ' + cuando(t.ultima) + (t.quien ? ' (' + esc(t.quien) + ')' : '') : '';
     var pendiente = datos.tareas.some(function (x) { return x.id === id; });
     var extra = '';
-    if (porOtra) {}   // a nombre de la otra: solo marcarla (sin posponer)
+    if (porOtra || porDos) {}   // a nombre de la otra o de los dos: solo marcarla (sin posponer)
     else if (persona && t.pospuesta) extra = '<button class="grande" data-reanudar>▶ Que vuelva ya</button>';
     else if (persona && pendiente && t.tipo !== 'evento' && !t.hechaHoy)
       extra = (t.pos || 0) >= POSP_MAX ? '<button class="grande" disabled>⏸ Ya pospuesta ' + POSP_MAX + ' veces</button>' :
@@ -1272,7 +1287,7 @@
         return '<button class="grande prin" data-nota="' + esc(o[1]) + '"' + (ocupado ? ' disabled' : '') + '>' + esc(o[0]) + '</button>';
       }).join('');
     } else if (id === VENTILAR && persona && !t.hechaHoy) {
-      var rec = null, fueraT = null, noche = false, ven = ventilando(), mide = MEDIR_VENTILAR.indexOf(persona) >= 0;
+      var rec = null, fueraT = null, noche = false, ven = ventilando(), mide = porDos || MEDIR_VENTILAR.indexOf(persona) >= 0;
       try {
         var cv = consejoVentilar(clima, Date.now() + desfase, aire, ropaDentro());
         if (cv) { noche = cv.plan.modo === 'noche'; rec = noche ? null : cv.min; }
@@ -1299,11 +1314,13 @@
     } else {
       botones = '<button class="grande prin" data-nota="">✓ Hecha</button>';
     }
-    if (id === 'sacar-ropa' && persona && !porOtra && t.disparo && !t.pospuesta)
+    if (id === 'sacar-ropa' && persona && !porOtra && !porDos && t.disparo && !t.pospuesta)
       extra += '<button class="grande" data-acaba>' + (t.hasta ? '⏱ Acaba antes / después' : '⏱ Aún no ha acabado') + '</button>';
-    if (otra && !porOtra && persona === cfg.quien && t.tipo !== 'evento' && !t.mia && !t.hechaHoy)
+    var filaDos = !porOtra && !porDos && puedenLosDos(t) ? '<div class="fila"><button class="grande" data-dos>👥 ' +
+      (ambosT ? 'Todo, entre los dos' : 'La hicimos los dos') + '</button></div>' : '';
+    if (otra && !porOtra && !porDos && persona === cfg.quien && t.tipo !== 'evento' && !t.mia && !t.hechaHoy)
       extra += '<button class="grande" data-persona="' + esc(otra) + '">👤 Lo hizo ' + esc(otra) + '</button>';
-    abrir('<h2>' + esc(t.nombre) + (porOtra ? ' · 👤 ' + esc(otra) : '') + '</h2><p>' + sub + '</p><div class="fila">' + botones + '</div>' +
+    abrir('<h2>' + esc(t.nombre) + (porOtra ? ' · 👤 ' + esc(otra) : porDos ? ' · 👥 Los dos' : '') + '</h2><p>' + sub + '</p><div class="fila">' + botones + '</div>' + filaDos +
       (extra ? '<div class="fila">' + extra + '</div>' : '') +
       '<div class="fila"><button class="grande" data-editar>✏️ Editar</button><button class="grande" data-cerrar>Cancelar</button></div>');
     if ((id === COLADA || id === 'poner-lavadora') && $('duraTxt')) { $('hoja').dataset.duraDesde = Date.now() + desfase; moverDura(0); }
@@ -1312,7 +1329,10 @@
       if (!b || b.disabled) return;
       if (b.hasAttribute('data-cerrar')) return cerrar();
       if (b.hasAttribute('data-dura')) return moverDura(Number(b.getAttribute('data-dura')));
-      if (!b.hasAttribute('data-persona')) fichaId = null;   // hace algo: no es una ficha cerrada sin más
+      var dosPregunta = b.hasAttribute('data-dos') && ((preg && !ambosT) || id === VENTILAR || id === 'calefactor-on');
+      if (!b.hasAttribute('data-persona') && !dosPregunta) fichaId = null;   // hace algo: no es una ficha cerrada sin más
+      if (dosPregunta) return preguntarHecha(id, LOS_DOS);   // primero, su pregunta de siempre
+      if (b.hasAttribute('data-dos')) { cerrar(); return marcar(id, LOS_DOS, ambosT ? 'todo' : ''); }
       if (b.hasAttribute('data-acaba')) return elegirDuracion(persona);
       if (b.hasAttribute('data-editar')) return editarTarea(id);
       if (b.hasAttribute('data-posponer')) return elegirPosponer(id, persona);
@@ -1383,7 +1403,7 @@
     var t = tarea(id), nombre = t ? t.nombre : id, p = { id: id, quien: quien, nota: nota || '' };
     for (var k in (mas || {})) p[k] = mas[k];
     var pr = alMomento(function (d) { hechaAlMomento(d, id, quien, nota || '', Date.now() + desfase); }, llamar0('hecha', p));
-    avisar('✓ ' + nombre, function () {
+    avisar('✓ ' + nombre + (quien === LOS_DOS ? ' · los dos' : ''), function () {
       uso('deshacer', id);
       pr.then(function (r) {   // deshacer espera a que esté guardada (si no, quitaría la vez anterior)
         if (r.repetida) return avisar('Ya estaba marcada: ' + nombre);
@@ -1757,7 +1777,7 @@
   function pintarProgreso(p) {
     var max = Math.max.apply(null, p.porDia.concat([1]));
     var hoyI = (new Date(p.ahora).getDay() + 6) % 7;
-    var tareas = function (n) { return n + (n === 1 ? ' tarea' : ' tareas'); };
+    var tareas = fmtTareas;
     var html = '<h2>⭐ Tu progreso</h2><p>' + esc(p.persona) + '</p><div class="scroll">' +
       '<div class="cifras">' +
       '<div class="cifra"><b>' + fmtMin(p.hoy.min) + '</b><small>hoy · ' + tareas(p.hoy.n) + '</small></div>' +
@@ -2005,7 +2025,7 @@
     if (!r.n) {
       html += '<p>' + (periodo === 'todo' ? 'Aún no hay nada registrado.' : 'Nada registrado en este periodo.') + '</p>';
     } else {
-      html += bloqueReparto('Tareas hechas', r, 'n', function (n) { return n + (n === 1 ? ' tarea' : ' tareas'); });
+      html += bloqueReparto('Tareas hechas', r, 'n', fmtTareas);
       if (r.min) html += bloqueReparto('Por tiempo (minutos de cada tarea)', r, 'min', function (m) { return fmtMin(m); });
       var cols = qs.filter(function (q, i) { return PERSONAS.indexOf(q) >= 0 || (r.personas[q] || {}).n; });
       html += '<table class="porTarea"><tr><th>Tarea</th>' + cols.map(function (q, i) {
@@ -2015,7 +2035,7 @@
         return '<tr><td>' + esc(t.nombre) + (t.lugar ? '<small>' + esc(t.lugar) + '</small>' : '') + '</td>' +
           cols.map(function (q) {
             var v = t.por[q] || 0;
-            return '<td' + (v && v === max && cols.length > 1 ? ' class="mas"' : '') + '>' + (v || '·') + '</td>';
+            return '<td' + (v && v === max && cols.length > 1 ? ' class="mas"' : '') + '>' + (v ? fmtNum(v) : '·') + '</td>';
           }).join('') + '</tr>';
       }).join('') + '</table>';
     }
@@ -2093,9 +2113,9 @@
       (regs.length ? regs.map(function (x) {
         return '<div class="reg"><div class="q">' + esc(x.nombre) + (x.notaTxt ? ' · ' + esc(x.notaTxt) : '') +
           '<small>' + cuando(x.t) + (x.lugar ? ' · ' + esc(x.lugar) : '') + '</small></div>' +
-          PERSONAS.map(function (q) {
+          PERSONAS.concat(x.unoFuera && x.quien !== LOS_DOS ? [] : [LOS_DOS]).map(function (q) {
             return '<button data-t="' + x.t + '" data-id="' + esc(x.id) + '" data-q="' + esc(q) + '"' +
-              (x.quien === q ? ' class="on"' : '') + '>' + esc(q) + '</button>';
+              (x.quien === q ? ' class="on"' : '') + '>' + (q === LOS_DOS ? 'Los dos' : esc(q)) + '</button>';
           }).join('') + '</div>';
       }).join('') : '<p>Aún no hay nada.</p>') +
       '</div><div class="fila"><button class="grande" data-volver>← Volver</button>' +
@@ -2110,7 +2130,7 @@
       avisar('Guardando…');
       llamar('quien', { pase: pase, t: b.dataset.t, id: b.dataset.id, quien: b.dataset.q }).then(function (r2) {
         pintarHistorial(r2);
-        avisar('✓ Ahora figura ' + b.dataset.q);
+        avisar('✓ Ahora ' + (b.dataset.q === LOS_DOS ? 'figuran los dos' : 'figura ' + b.dataset.q));
         cargar();
       }).catch(sinPase);
     };

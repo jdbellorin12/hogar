@@ -170,16 +170,19 @@
   .marcas span { flex:1; } .marcas small { color:var(--suave); }
   .tiempo { background:var(--tarjeta); border-radius:4px; box-shadow:var(--sombra); padding:12px 12px 6px; margin-top:14px; }
   .tiempo h3 { margin:0 0 8px; font-size:1.1em; }
-  .tiempo .fi { display:grid; grid-template-columns:minmax(0,1.25fr) repeat(4,minmax(0,1fr)); gap:4px; align-items:center; width:100%; min-height:0; padding:8px 4px; border:0; border-top:1px solid var(--linea); border-radius:0; background:none; box-shadow:none; color:var(--tinta); text-align:right; font-weight:400; font-size:.92em; line-height:1.2; }
-  .tiempo .fi > :first-child { text-align:left; font-weight:600; }
-  .tiempo .fi small { display:block; font-weight:400; font-size:.8em; color:var(--suave); }
-  .tiempo .cab { border:0; padding-top:0; font-size:.76em; color:var(--suave); }
-  .tiempo .cab > :first-child { font-weight:400; }
-  .tiempo h4 { margin:10px 4px 4px; font-size:.9em; color:var(--suave); }
-  .tiempo .noc { background:var(--hueco); }
-  .tiempo .hor .fi { padding:4px; font-size:.84em; border-top-style:dotted; }
-  .tiempo .si { color:var(--okT); font-weight:600; } .tiempo .no { color:var(--avisoT); font-weight:600; }
-  .tiempo p { margin:8px 4px; font-size:.8em; color:var(--suave); }
+  .tiempo .tira { display:flex; gap:8px; overflow-x:auto; margin:0 -12px; padding:2px 12px 10px; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .tiempo .tira::-webkit-scrollbar { display:none; }
+  .tiempo .tira > * { flex:none; display:flex; flex-direction:column; align-items:center; gap:4px; text-align:center; line-height:1.2; font-size:.9em; }
+  .tiempo .di { width:92px; min-height:0; padding:10px 4px; border:0; border-radius:4px; background:var(--hueco); box-shadow:none; color:var(--tinta); font-weight:400; }
+  .tiempo .di[aria-expanded=true] { box-shadow:inset 0 0 0 2px var(--tinta); }
+  .tiempo .di small { color:var(--suave); font-size:.86em; }
+  .tiempo .di .sec1 { margin-top:4px; font-weight:700; font-size:1.25em; }
+  .tiempo .ho { width:54px; }
+  .tiempo .ho small { color:var(--suave); }
+  .tiempo svg { width:38px; height:30px; display:block; }
+  .tiempo b { font-weight:600; }
+  .tiempo .si { color:var(--okT); } .tiempo .no { color:var(--avisoT); }
+  .tiempo p { margin:4px 0 8px; font-size:.85em; color:var(--suave); }
   .frase { background:var(--tarjeta); border-radius:4px; box-shadow:var(--sombra); padding:14px 16px; }
   .frase h3 { margin:0; font-size:1.45em; line-height:1.2; font-weight:700; }
   .frase p { margin:6px 0 0; }
@@ -456,7 +459,7 @@
   // Fuente: Open-Meteo (gratis, sin clave). Solo sale la posición aproximada de Ávila capital; nada de la casa.
   // 4 días atrás: para saber cuánto lleva seco lo que se tendió anteayer (con uno, se perdían esas horas y salía más tarde).
   var CLIMA_URL = 'https://api.open-meteo.com/v1/forecast?latitude=40.66&longitude=-4.70' +
-    '&hourly=precipitation_probability,precipitation,sunshine_duration,temperature_2m,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,shortwave_radiation&timezone=Europe%2FMadrid&past_days=4&forecast_days=5&timeformat=unixtime';
+    '&hourly=precipitation_probability,precipitation,sunshine_duration,temperature_2m,wind_speed_10m,wind_gusts_10m,cloud_cover,relative_humidity_2m,shortwave_radiation&timezone=Europe%2FMadrid&past_days=4&forecast_days=5&timeformat=unixtime';
   var CLIMA_TAREAS = ['poner-lavadora'];
   var TENDER_H = 2, COLGADA_H = 24;   // se tiende a las 2 h de ponerla y se destiende a las 24 h
   // Tendederos: el del salón está FUERA (le afecta el tiempo); el de la hab. de Carmen, dentro (Jesús, 7 dic 2026).
@@ -778,27 +781,27 @@
     return hecho;
   }
   // El tiempo por ratos (Jesús, 22 dic 2026: «ver la previsión y juzgar nosotros mismos», sobre todo si dejarla fuera de noche):
-  // mañana 8–14, tarde 14–21 y noche 21–8. Sol en horas; humedad y viento, la media; seca: qué parte de la colada se seca fuera en
+  // día 8–21 y noche 21–8. Sol en horas; humedad y viento, la media; seca: qué parte de la colada se seca fuera en
   // ese rato (null si llueve). aj: el ajuste de «fuera». El rato en curso, desde ahora. → [{ dia, nombre, desde, hasta, sol, hr,
   // viento, racha, min, max, prob, llueve, seca, horas: [lo mismo, hora a hora] }]
   function tramosTiempo(h, ahora, aj) {
     if (!h || !h.time || !h.relative_humidity_2m) return [];
     aj = aj > 0 ? aj : 1;
     function junta(hs, desde, hasta) {
-      var o = { desde: desde, hasta: hasta, sol: 0, hr: 0, viento: 0, racha: 0, min: Infinity, max: -Infinity, prob: 0, llueve: false, seca: 0 }, n = 0;
+      var o = { desde: desde, hasta: hasta, sol: 0, hr: 0, viento: 0, racha: 0, min: Infinity, max: -Infinity, prob: 0, nube: 0, llueve: false, seca: 0 }, n = 0;
       hs.forEach(function (x) {
         var p = (Math.min(hasta, x.t + HORA_MS) - Math.max(desde, x.t)) / HORA_MS;
-        n += p; o.sol += x.sol / 60 * p; o.hr += x.hr * p; o.viento += x.viento * p; o.seca += ritmoFuera(x) / aj * p;
+        n += p; o.sol += x.sol / 60 * p; o.hr += x.hr * p; o.viento += x.viento * p; o.nube += x.nube * p; o.seca += ritmoFuera(x) / aj * p;
         o.racha = Math.max(o.racha, x.racha); o.min = Math.min(o.min, x.temp); o.max = Math.max(o.max, x.temp); o.prob = Math.max(o.prob, x.prob);
         if (x.mm >= 0.1) o.llueve = true;
       });
-      o.hr = Math.round(o.hr / n); o.viento = Math.round(o.viento / n); o.racha = Math.round(o.racha); o.min = Math.round(o.min) || 0; o.max = Math.round(o.max) || 0;
+      o.hr = Math.round(o.hr / n); o.viento = Math.round(o.viento / n); o.nube = Math.round(o.nube / n); o.racha = Math.round(o.racha); o.min = Math.round(o.min) || 0; o.max = Math.round(o.max) || 0;
       o.seca = o.llueve ? null : Math.min(1, o.seca);
       return o;
     }
     var r = [], d = new Date(ahora), fin = Number(h.time[h.time.length - 1]) * 1000 + HORA_MS;
     if (d.getHours() < 8) d.setDate(d.getDate() - 1);   // de madrugada sigue siendo la noche de ayer
-    for (var k = 0; k < 5; k++) [['Mañana', 8, 14], ['Tarde', 14, 21], ['Noche', 21, 32]].forEach(function (q) {
+    for (var k = 0; k < 5; k++) [['Día', 8, 21], ['Noche', 21, 32]].forEach(function (q) {
       function a(hh) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + k, hh).getTime(); }
       var desde = Math.max(ahora, a(q[1])), hasta = a(q[2]);
       if (hasta - desde < HORA_MS / 2 || hasta > fin) return;
@@ -1149,7 +1152,7 @@
   // Tope de 45 min (sin viento y fuera como dentro casi no se mueve el aire) y mínimo de 3.
   var CASA_M3 = 150, ABERTURA_M2 = 0.7, VENTILAR_MAX = 45, VENTILAR_MIN = 3;
   function horaClima(h, i) {
-    return { t: Number(h.time[i]) * 1000, temp: Number(h.temperature_2m[i]), viento: Number(h.wind_speed_10m[i]) || 0, racha: Number(h.wind_gusts_10m && h.wind_gusts_10m[i]) || 0,
+    return { t: Number(h.time[i]) * 1000, temp: Number(h.temperature_2m[i]), viento: Number(h.wind_speed_10m[i]) || 0, racha: Number(h.wind_gusts_10m && h.wind_gusts_10m[i]) || 0, nube: Number(h.cloud_cover && h.cloud_cover[i]) || 0,
              prob: Number(h.precipitation_probability[i]) || 0, mm: Number(h.precipitation[i]) || 0,
              sol: (Number(h.sunshine_duration[i]) || 0) / 60 };
   }
@@ -1349,7 +1352,7 @@
   function cargarClima() {
     try {
       var g = JSON.parse(guardado('clima') || 'null');
-      if (g && g.h && g.h.relative_humidity_2m && g.h.wind_gusts_10m && g.h.time[0] * 1000 < Date.now() - 4 * DIA && Date.now() - g.t < CLIMA_VALE) { clima = g.h; return; }
+      if (g && g.h && g.h.relative_humidity_2m && g.h.wind_gusts_10m && g.h.cloud_cover && g.h.time[0] * 1000 < Date.now() - 4 * DIA && Date.now() - g.t < CLIMA_VALE) { clima = g.h; return; }
     } catch (e) {}
     if (!window.fetch) return;
     fetch(CLIMA_URL).then(function (r) { return r.json(); }).then(function (j) {
@@ -2375,29 +2378,42 @@
     return '<svg viewBox="0 0 112 150" aria-hidden="true">' + s + '</svg>';
   }
 
-  // «El tiempo» en la hoja de Colada: los tres ratos que vienen y, al pedirlo, todos los días. Tocando un rato, hora a hora.
-  var TIEMPO_CORTO = 3;
-  function tiempoColada(ahora, todo, f) {
-    var l = [];
+  // Dibujo del tiempo: sol o luna, nube y gotas.
+  function iconoTiempo(noche, nubes, llueve) {   // nubes: 0 despejado, 1 a ratos, 2 cubierto
+    var astro = noche ? '<path d="M20 3a11 11 0 1 0 10 15A9 9 0 0 1 20 3z" fill="#e8b93c"/>' : '<circle cx="19" cy="14" r="9" fill="#f0a92b"/>';
+    var nube = '<path d="M12 27a6 6 0 0 1 0-12 8 8 0 0 1 15-2 7 7 0 0 1 1 14z" fill="#93a6b3"/>';
+    if (llueve) return '<svg viewBox="0 0 38 30" aria-hidden="true"><g transform="translate(0 -6)">' + nube + '</g><path d="M13 23l-2 5M20 23l-2 5M27 23l-2 5" stroke="#3f8fd0" stroke-width="2.4" stroke-linecap="round"/></svg>';
+    return '<svg viewBox="0 0 38 30" aria-hidden="true">' + (nubes < 2 ? nubes ? '<g transform="translate(6 -2)">' + astro + '</g>' : astro : '') + (nubes ? nube : '') + '</svg>';
+  }
+  // «El tiempo» en la hoja de Colada (Jesús: en horizontal, por días): una tira de días y, tocando uno, la de sus horas.
+  function tiempoColada(ahora, f) {
+    var l = [], dias = [];
     try { l = tramosTiempo(clima, ahora, ajusteTipo(datos.ajusteSecado, datos.colada && datos.colada.tipo).fuera); } catch (e) {}
     if (!l.length) return '<h3>El tiempo</h3><p>Sin previsión ahora mismo.</p>';
-    function cel(t, c, chica) { return '<span' + (c ? ' class="' + c + '"' : '') + '>' + t + (chica ? '<small>' + chica + '</small>' : '') + '</span>'; }
-    function celdas(o, hora) {
-      var sol = Math.round(o.sol * (hora ? 60 : 2)) / (hora ? 1 : 2);   // en medias horas; hora a hora, minutos
-      return cel(sol ? String(sol).replace('.', ',') + (hora ? '′' : ' h') : '–', !hora && sol >= 3 ? 'si' : '') +
-        cel(o.hr + ' %', o.hr >= 85 ? 'no' : o.hr <= 65 ? 'si' : '') +
-        cel(o.viento, o.racha > RACHA_FUERA ? 'no' : '', hora || o.racha < 30 ? '' : 'rachas ' + o.racha) +
-        cel(o.llueve ? 'se moja' : Math.round(o.seca * 100) + ' %', o.llueve ? 'no' : '');
-    }
-    var dia = '';
-    return '<h3>El tiempo</h3>' + (f ? '<p style="margin-top:0">Lo de fuera ya está seco al ' + Math.round(f.hecho * 100) + ' %.</p>' : '') + '<div class="fi cab"><span></span><span>☀️<br>Sol</span><span>💧<br>Humedad</span><span>💨<br>km/h</span><span>👕<br>Seca</span></div>' +
-      (todo ? l : l.slice(0, TIEMPO_CORTO)).map(function (o, i) {
-        var t = o.dia === dia ? '' : '<h4>' + esc(o.dia) + '</h4>'; dia = o.dia;
-        return t + '<button class="fi' + (o.nombre === 'Noche' ? ' noc' : '') + '" data-rato="' + i + '" aria-expanded="false">' +
-          cel(o.nombre, '', (o.min === o.max ? '' : o.min + ' a ') + o.max + '°' + (o.prob >= 30 ? ' · 🌧️ ' + o.prob + ' %' : '')) + celdas(o) + '</button>' +
-          '<div class="hor" hidden>' + o.horas.map(function (x) { return '<div class="fi">' + cel(hhmm2(Math.floor(x.desde / HORA_MS) * HORA_MS), '', x.max + '°' + (x.prob >= 30 ? ' · 🌧️ ' + x.prob + ' %' : '')) + celdas(x, true) + '</div>'; }).join('') + '</div>';
-      }).join('') + '<p>«Seca»: qué parte de la colada se secaría fuera en ese rato. Toca un rato para verlo por horas.</p>' +
-      (!todo && l.length > TIEMPO_CORTO ? '<button class="sec" data-masdias style="width:100%;margin:4px 0 8px">Ver más días</button>' : '');
+    l.forEach(function (o) { var u = dias[dias.length - 1]; if (!u || u.dia !== o.dia) dias.push(u = { dia: o.dia, r: [] }); u.r.push(o); });
+    function cubierto(v) { return v < 0.3 ? 2 : v < 0.7 ? 1 : 0; }   // parte de cielo despejado
+    function dibujo(o, noche, luz) { return iconoTiempo(noche, noche ? cubierto(1 - o.nube / 100) : cubierto(luz ? o.sol / luz : 1 - o.nube / 100), o.llueve); }
+    function hum(o) { return '<span class="' + (o.hr >= 85 ? 'no' : o.hr <= 65 ? 'si' : '') + '">💧 ' + o.hr + ' %</span>'; }
+    function seca(o) { return o.llueve ? '<span class="no">se moja</span>' : Math.round(o.seca * 100) + ' %'; }
+    function claro(x) { var hh = new Date(x.desde).getHours(); return x.sol > 0 || (hh >= 9 && hh < 18); }
+    return '<h3>El tiempo</h3>' + (f ? '<p>Lo de fuera ya está seco al ' + Math.round(f.hecho * 100) + ' %.</p>' : '') + '<div class="tira">' +
+      dias.map(function (d, i) {
+        var o = d.r[0], noche = o.nombre === 'Noche', n = noche ? null : d.r[1], sol = Math.round(o.sol * 2) / 2;
+        var luz = o.horas.filter(claro).length;
+        return '<button class="di" data-dia="' + i + '" aria-expanded="false"><b>' + (noche ? 'Esta noche' : esc(d.dia === 'Hoy' ? 'Hoy' : d.dia.slice(0, 3) + ' ' + d.dia.split(' ')[1])) + '</b>' + dibujo(o, noche, luz) +
+          '<small>' + o.min + '° / ' + o.max + '°</small>' + (noche ? '' : '<span>☀️ ' + String(sol).replace('.', ',') + ' h</span>') + hum(o) +
+          '<span' + (o.racha > RACHA_FUERA ? ' class="no"' : '') + '>💨 ' + o.viento + ' km/h</span>' + (noche && o.racha >= 30 ? '<small>rachas ' + o.racha + '</small>' : '') +
+          '<span class="sec1">👕 ' + seca(o) + '</span>' + (n ? '<small>🌙 ' + seca(n) + '</small>' : '') + '</button>';
+      }).join('') + '</div>' +
+      dias.map(function (d, i) {
+        return '<div data-horas="' + i + '" hidden><p>' + d.r.map(function (o) {
+          return '<b>' + (o.nombre === 'Noche' ? '🌙 De noche' : '☀️ De día') + '</b>: ' + (o.llueve ? 'se moja' : 'se secaría un ' + Math.round(o.seca * 100) + ' %') + (o.racha >= 30 ? ', rachas de ' + o.racha + ' km/h' : '') + (o.prob >= 30 ? ', lluvia ' + o.prob + ' %' : '');
+        }).join('<br>') + '</p><div class="tira">' + d.r.map(function (o) {
+          return o.horas.map(function (x) {
+            return '<div class="ho"><b>' + new Date(x.desde).getHours() + ' h</b>' + dibujo(x, !claro(x), claro(x) ? 1 : 0) + '<span>' + x.max + '°</span>' + hum(x) + '<span>💨 ' + x.viento + '</span></div>';
+          }).join('');
+        }).join('') + '</div></div>';
+      }).join('') + '<p>👕 Lo que se secaría fuera ese día' + (dias.some(function (d) { return d.r.length > 1; }) ? '; 🌙, esa noche' : '') + '. Toca un día para ver sus horas.</p>';
   }
 
   function abrirColada() {
@@ -2456,15 +2472,19 @@
       (b1 ? '<div class="fila">' + b1 + '</div>' : '') + (b2.length ? '<div class="fila">' + b2.join('') + '</div>' : '') +
       (calor && id !== 'calefactor-on' && id !== 'calefactor-off' ? '<p style="margin:12px 2px 0">' + calor.replace(/<\/?div>/g, '') + '</p>' : '') +
       (otra ? '<p style="margin:12px 2px 0">Siguiente hora buena: ' + esc(diaDe(otra.desde, ahora) + 'a las ' + hhmm(otra.desde)) + '.</p>' : '') +
-      '<div class="tiempo" id="tiempoColada">' + tiempoColada(ahora, false, f) + '</div>' +
+      '<div class="tiempo" id="tiempoColada">' + tiempoColada(ahora, f) + '</div>' +
       '<div class="fila"><button class="sec" data-habitos>Lo que he aprendido</button><button class="sec" data-cerrar>Cerrar</button></div>');
     $('hoja').onclick = function (ev) {
       var b = ev.target.closest('button');
       if (!b || b.disabled) return;
       if (b.hasAttribute('data-cerrar')) return cerrar();
       if (b.hasAttribute('data-habitos')) return abrirHabitos();
-      if (b.hasAttribute('data-masdias')) { $('tiempoColada').innerHTML = tiempoColada(ahora, true, f); return; }
-      if (b.hasAttribute('data-rato')) { var hr = b.nextElementSibling; hr.hidden = !hr.hidden; b.setAttribute('aria-expanded', String(!hr.hidden)); return; }
+      if (b.hasAttribute('data-dia')) {   // sus horas, debajo; otra vez, se cierran
+        var k = b.getAttribute('data-dia'), abre = b.getAttribute('aria-expanded') !== 'true', caja = $('tiempoColada');
+        [].forEach.call(caja.querySelectorAll('[data-dia]'), function (x) { x.setAttribute('aria-expanded', String(abre && x === b)); });
+        [].forEach.call(caja.querySelectorAll('[data-horas]'), function (x) { x.hidden = !(abre && x.getAttribute('data-horas') === k); });
+        return;
+      }
       if (b.hasAttribute('data-rack')) return elegirTendedero(b.getAttribute('data-rack'));
       if (b.hasAttribute('data-lavadora')) { if (ocupada) return elegirDuracion(yo); if (deshora) return avisar('🌙 Ahora acabaría de noche'); }
       if (b.hasAttribute('data-acaba')) return elegirDuracion(yo);

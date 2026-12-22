@@ -75,11 +75,12 @@
   footer { position:fixed; z-index:3; left:0; right:0; bottom:0; display:flex; padding:4px 8px; background:var(--fondo); border-top:1px solid var(--linea); }
   button { font:inherit; border:1px solid var(--linea); background:var(--tarjeta); color:var(--tinta);
            border-radius:6px; padding:10px 14px; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
   button.prin { background:var(--tinta); color:var(--sobre); border-color:var(--tinta); }
   button.grande { font-size:1.2em; padding:16px 20px; flex:1; }
   .velo { position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,.35); display:flex; align-items:flex-end; justify-content:center; z-index:5; }
   .velo[hidden] { display:none; }
-  .hoja { background:var(--fondo); width:100%; max-width:560px; border-radius:10px 10px 0 0; padding:18px 16px 22px; }
+  .hoja { background:var(--fondo); width:100%; max-width:560px; max-height:96vh; overflow:auto; border-radius:10px 10px 0 0; padding:18px 16px 22px; }
   .hoja h2 { margin:0 0 4px; font-size:1.3em; }
   .hoja p { margin:4px 0 14px; color:var(--suave); }
   .fila { display:flex; gap:10px; flex-wrap:wrap; margin-top:10px; }
@@ -153,6 +154,26 @@
   .hoja h3 { margin:14px 0 6px; font-size:1em; }
   .hoja .colada { background:var(--campo); border:1px solid var(--linea); border-radius:6px; padding:8px 10px; margin:6px 0; }
   .hoja .fila-t { cursor:pointer; }
+  /* Colada (22 dic 2026): tres dibujos, una frase y un botón */
+  .paneles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:10px 0 14px; }
+  .paneles button { display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; padding:0; border:0; border-radius:4px; overflow:hidden; box-shadow:var(--sombra); text-align:left; }
+  .paneles svg { display:block; width:100%; height:auto; }
+  .paneles b { padding:7px 9px 0; font-weight:600; font-size:.92em; line-height:1.2; }
+  .paneles small { padding:2px 9px 9px; font-size:.82em; line-height:1.25; color:var(--suave); }
+  .frase { background:var(--tarjeta); border-radius:4px; box-shadow:var(--sombra); padding:14px 16px; }
+  .frase h3 { margin:0; font-size:1.45em; line-height:1.2; font-weight:700; }
+  .frase p { margin:6px 0 0; }
+  .fila .sec { flex:1 1 40%; min-height:50px; }
+  .tipos { display:flex; gap:8px; margin:2px 0 12px; flex-basis:100%; }
+  .tipos button { flex:1; min-height:52px; padding:6px; font-weight:600; }
+  .tipos button[aria-pressed=true] { border:2px solid var(--ok); color:var(--okT); }
+  .habito { background:var(--tarjeta); border-radius:4px; box-shadow:var(--sombra); padding:10px 14px; margin:8px 2px; }
+  .habito div { display:flex; justify-content:space-between; gap:10px; }
+  .habito b { font-weight:600; } .habito span { text-align:right; color:var(--suave); }
+  .habito.claro span { color:var(--okT); font-weight:600; }
+  .habito i { display:block; position:relative; height:10px; margin:8px 0 4px; border-radius:5px; background:var(--hueco); }
+  .habito i u { position:absolute; top:0; height:10px; min-width:8px; border-radius:5px; background:var(--suave); opacity:.5; }
+  .habito.claro i u { background:var(--ok); opacity:1; }
   .hoja .colada .det { color:var(--suave); font-size:.9em; margin-top:2px; }
   .hoja .nota { background:var(--hueco); border-radius:6px; padding:8px 10px; color:var(--tinta); font-size:.9em; margin:8px 0 2px; }
   .enlace { background:none; border:0; color:var(--suave); text-decoration:underline; padding:12px 4px 0; font-size:.95em; }
@@ -708,19 +729,62 @@
   // → { fuera, sitios ('salon' | 'salon+carmen' | 'carmen'), seca (lo grande), secaPeq, buena (fuera en ≤ 8 h), motivo } | null
   // Tipo de colada (12 dic 2026): las toallas tardan más; sábanas y toallas van enteras a un sitio (no hay «pequeña»).
   var TIPO_SECADO = { ropa: 1, toallas: 1.5, sabanas: 0.9 }, REPASO = 0.35, OLVIDADA_H = 2;
+  // Mezclada («ropa+sabanas»; Jesús, 22 dic 2026): manda lo que más tarda.
+  function factorTipo(tipo) { return Math.max.apply(null, String(tipo || 'ropa').split('+').map(function (k) { return TIPO_SECADO[k] || 1; })); }
   function ajusteTipo(aj, tipo, k2) {
-    aj = aj || {}; var k = (TIPO_SECADO[tipo] || 1) * (k2 || 1);
+    aj = aj || {}; var k = factorTipo(tipo) * (k2 || 1);
     return { fuera: (aj.fuera || 1) * k, dentro: (aj.dentro || 1) * k, dentroTodo: (aj.dentroTodo || 1) * k, calefactor: aj.calefactor || 1,
              calefactorH: aj.calefactorH, calefactorH2: aj.calefactorH2, casa: aj.casa };
+  }
+  // Fuera mientras se pueda y dentro antes de que llueva (Jesús, 22 dic 2026). Primera hora mala desde «t» (lluvia, viento
+  // fuerte, humo, calima o aviso de la AEMET), o null si no hay en lo que llega la previsión.
+  function finFuera(h, a, t, avisos) {
+    var hs = horasClima(h, t, t + SECADO_MAX_H * HORA_MS) || [], fin = null;
+    for (var i = 0; i < hs.length && fin === null; i++) if (!limpioFuera(h, a, Math.max(t, hs[i].t), hs[i].t + HORA_MS, null)) fin = Math.max(t, hs[i].t);
+    (avisos || []).forEach(function (av) { if (AVISOS_TENDER.indexOf(av.tipo) >= 0 && av.hasta > t) fin = Math.min(fin === null ? Infinity : fin, Math.max(t, av.desde)); });
+    return fin;
+  }
+  // Parte ya seca (0–1) de lo que ha estado fuera entre «desde» y «hasta». Si ha llovido encima, de cero.
+  function hechoFuera(h, desde, hasta, aj) {
+    var hecho = 0;
+    (horasClima(h, desde, hasta) || []).forEach(function (x) {
+      var parte = (Math.min(hasta, x.t + HORA_MS) - Math.max(desde, x.t)) / HORA_MS;
+      hecho = x.mm >= 0.1 ? 0 : Math.min(1, hecho + ritmoFuera(x) / (aj > 0 ? aj : 1) * parte);
+    });
+    return hecho;
+  }
+  // Cuándo hay que meterla: a la primera hora mala o, si cae de noche (22–8), esa noche a las 22:00. null: no hace falta.
+  function horaMeter(h, a, t, avisos) {
+    var fin = finFuera(h, a, t, avisos);
+    if (fin === null) return null;
+    var d = new Date(fin), hh = d.getHours();
+    if (hh >= HORA_NORMAL_HASTA || hh < HORA_NORMAL_DESDE) { if (hh < HORA_NORMAL_DESDE) d.setDate(d.getDate() - 1); d.setHours(HORA_NORMAL_HASTA, 0, 0, 0); }
+    return Math.max(t, d.getTime());
+  }
+  // Acabar dentro, sin calefactor, lo que entra con «hecho» ya seco (0–1).
+  var FALTA_MIN = 0.1;
+  function secaMetida(h, a, t, hecho, ajuste) { return secaA(h, a, t, false, null, (ajuste.dentroTodo || 1) * Math.max(FALTA_MIN, 1 - hecho), ajuste.casa); }
+  // Compensa si está fuera 2 h o más y se seca al menos un tercio: así acaba dentro sin calefactor.
+  var TRAMO_MIN_H = 2, TRAMO_MIN = 0.35;
+  function tramoFuera(h, a, t, avisos, ajuste) {
+    var m = horaMeter(h, a, t, avisos);
+    if (m === null || m - t < TRAMO_MIN_H * HORA_MS) return null;
+    var hecho = Math.min(0.95, hechoFuera(h, t, m, ajuste.fuera));
+    if (hecho < TRAMO_MIN) return null;
+    var seca = secaMetida(h, a, m, hecho, ajuste);
+    return seca === null ? null : { meter: m, hecho: hecho, seca: seca };
   }
   function cargaEn(h, a, tender, L, avisos, ajuste, tenderMin, tipo) {
     var empieza = tender + (tenderMin || 0) * 60000;
     ajuste = ajusteTipo(ajuste, tipo);
-    var fOk = L.salon <= tender, dOk = L.carmen <= tender, reparte = !tipo || tipo === 'ropa';
+    var fOk = L.salon <= tender, dOk = L.carmen <= tender, reparte = !tipo || /(^|\+)ropa/.test(tipo);
     if (!fOk && !dOk) return null;
     var f = fOk ? secaEn(h, a, empieza, 'fuera', avisos, ajuste) : null;
     if (f !== null) return { fuera: true, sitios: dOk && reparte ? 'salon+carmen' : 'salon', seca: f,
       secaPeq: dOk && reparte ? secaEn(h, a, empieza, 'dentro', avisos, ajuste) : null, buena: f - empieza <= SECADO_BUENO_H * HORA_MS, motivo: '' };
+    var tr = fOk ? tramoFuera(h, a, empieza, avisos, ajuste) : null;   // fuera mientras se pueda, y acaba dentro
+    if (tr && L.carmen <= tr.meter) return { fuera: true, sitios: dOk && reparte ? 'salon+carmen' : 'salon', seca: tr.seca,
+      secaPeq: dOk && reparte ? secaEn(h, a, empieza, 'dentro', avisos, ajuste) : null, buena: false, meter: tr.meter, hecho: tr.hecho, motivo: motivoDentro(h, a, avisos, empieza) };
     if (!dOk) return null;
     var motivo = fOk ? motivoDentro(h, a, avisos, empieza) : 'salón ocupado';
     // «Todo dentro, sin calefactor» no se recomienda nunca (Jesús, 20 dic 2026: lo grueso seca mal y huele); se puede
@@ -739,12 +803,13 @@
   // el primer rango en que lo grande seca fuera en ≤ 8 h. Si no hay, la primera hora posible (fuera aunque tarde, o
   // dentro con el calefactor). Cuenta lo que tarda la lavadora y tender, y cuándo se libera cada tendedero.
   // opc: { lavadoH, tenderMin, horas }. → { desde, hasta, tender, fuera, sitios, seca, secaPeq, motivo } | null
+  var SUELE_MARGEN_H = 4;
   function planLavadora(h, a, ahora, libres, avisos, ajuste, opc) {
     if (!h || !h.time || !h.relative_humidity_2m || !h.shortwave_radiation) return null;
     opc = opc || {};
     var L = libresNum(libres), lav = (opc.lavadoH || LAVADO_H) * HORA_MS, horas = opc.horas || ESPERAR_H + 1;
     if (L.salon === Infinity && L.carmen === Infinity) return null;
-    var buenas = [], respaldo = null, base = Math.floor(ahora / HORA_MS) * HORA_MS;
+    var buenas = [], respaldo = null, respaldoFuera = null, base = Math.floor(ahora / HORA_MS) * HORA_MS;
     for (var k = 0; k < horas; k++) {
       var s = k === 0 ? ahora : base + k * HORA_MS, hh = new Date(s).getHours();
       if (hh < 8 || horaNormal(s + lav) !== s + lav || s < L.lavadora) continue;   // acaba de noche: no
@@ -752,22 +817,31 @@
       if (c && c.buena) { c.desde = s; buenas.push(c); continue; }
       if (buenas.length) break;   // se acabó el primer rango bueno
       if (c && !respaldo) { c.desde = s; respaldo = c; }
+      if (c && c.fuera && !respaldoFuera) { c.desde = s; respaldoFuera = c; }
     }
     // Más allá de 36 h solo se espera si lo de antes sería con el calefactor (lo que se quiere ahorrar).
     if (buenas.length && respaldo && (respaldo.fuera || respaldo.sinCalefactor) && buenas[0].desde > ahora + ESPERAR_SIN_CALEFACTOR_H * HORA_MS) buenas = [];
-    var p = buenas.length ? buenas[0] : respaldo;
+    // Lo que más pesa es que seque fuera (Jesús, 22 dic 2026): antes que el calefactor ya, fuera un poco más tarde.
+    var p = buenas.length ? buenas[0] : respaldoFuera || respaldo;
     if (!p) return null;
     p.hasta = buenas.length ? buenas[buenas.length - 1].desde : p.desde;
     p.tender = p.desde + lav;
-    if (buenas.length && respaldo && respaldo.desde < p.desde) {   // se puede antes, pero peor: «si no puede esperar»
+    if (respaldo && respaldo !== p && respaldo.desde < p.desde) {   // se puede antes, pero peor: «si no puede esperar»
       respaldo.tender = respaldo.desde + lav; p.ya = respaldo;
       if (!respaldo.fuera && !respaldo.sinCalefactor) p.ahorro = Math.round(horasCalef(ajuste, CALEFACTOR_KW) * CALEFACTOR_KW);
+    }
+    // A la hora de costumbre (opc.suele, aprendida), si ese día da igual: mismo sitio y seca a la vez, 4 h más o menos.
+    if (opc.suele) {
+      var u = new Date(p.desde); u.setHours(0, Math.round(opc.suele * 60 / 15) * 15, 0, 0); u = u.getTime();
+      var cu = u > Math.max(ahora, p.desde) && horaNormal(u + lav) === u + lav && u >= L.lavadora ? cargaEn(h, a, u + lav, L, avisos, ajuste, opc.tenderMin) : null;
+      if (cu && cu.fuera === p.fuera && cu.buena === p.buena && cu.meter === p.meter && horaNormal(cu.seca) <= horaNormal(p.seca) + SUELE_MARGEN_H * HORA_MS) p.suele = { desde: u, tender: u + lav, seca: cu.seca };
     }
     return p;
   }
   // Marca los tendederos que ocupa una colada hasta que se destienda (seca, a una hora normal).
   function ocupar(L, c, tender) {
     var x = { salon: L.salon, carmen: L.carmen, lavadora: Math.max(L.lavadora, tender) };
+    if (c.meter) { x.salon = c.meter; x.carmen = horaNormal(c.seca); return x; }   // fuera y luego dentro
     if (/salon/.test(c.sitios)) x.salon = horaNormal(c.seca);
     if (/carmen/.test(c.sitios)) x.carmen = horaNormal(c.sitios === 'carmen' ? c.seca : c.secaPeq || c.seca);
     return x;
@@ -865,7 +939,7 @@
       ' · lista ' + (mismoDia ? horaCorta(p.tender, p.desde) : horaCorta(p.tender, ahora)) +
       ' · seca ' + horaCorta(horaNormal(p.seca), ahora) + ' ' + iconoSitio(p);
   }
-  function iconoSitio(c) { return c.fuera ? '☀️' : c.sinCalefactor ? '🏠' : '🔥'; }   // 🔥: todo dentro con el calefactor
+  function iconoSitio(c) { return c.meter ? '⛅' : c.fuera ? '☀️' : c.sinCalefactor ? '🏠' : '🔥'; }   // 🔥: todo dentro con el calefactor
   function textoLavadora(p, ahora) {
     return p ? (ahora < p.desde - 5 * 60000 && p.ahorro ? '⏳ ' : '🧺 ') + lineaLavadora(p, ahora) + (p.ahorro ? ' · ahorras ~' + p.ahorro + ' kWh' : '') : '';
   }
@@ -876,16 +950,66 @@
     return 'Si no puede esperar: ' + (ahora >= y.desde - 5 * 60000 ? 'ponla ya' : 'a las ' + horaCorta(y.desde, ahora)) + ' → ' +
       (y.fuera ? 'fuera' : y.sinCalefactor ? 'todo dentro, sin calefactor' : 'todo dentro + calefactor a ' + CALEFACTOR_KW + ' kW') + ', seca ' + horaCorta(horaNormal(y.seca), ahora);
   }
-  // Qué toca lavar (Jesús, 20 dic 2026): toallas y sábanas, si ya les toca según cada cuánto las soléis poner (lo
-  // calcula el servidor). «🛁 Toallas: la última hace 9 días, soléis cada 8»
-  var TIPOS_TXT = { toallas: '🛁 Toallas', sabanas: '🛏️ Sábanas' };
-  function tipoQueToca(tipos, ahora) {
-    return Object.keys(TIPOS_TXT).filter(function (k) {
-      var x = tipos && tipos[k];
-      return x && x.cada && ahora - x.ultima >= (x.cada - 0.5) * 86400000;
-    }).map(function (k) {
-      return TIPOS_TXT[k] + ': la última hace ' + Math.floor((ahora - tipos[k].ultima) / 86400000) + ' días, soléis cada ' + tipos[k].cada;
-    }).join(' · ');
+  // Lo que está tendido fuera (Jesús, 22 dic 2026): desde cuándo, cuánto lleva seco y si hay que meterlo antes de que llueva.
+  // → { desde, horas, hecho, meter (ms | null), motivo, secaDentro, calefactor (le falta mucho) } | null
+  function ropaFuera(datos, h, a, ahora) {
+    var e = ((datos && datos.esperas) || []).filter(function (x) { return x.id === 'destender-' + FUERA; })[0];
+    if (!e || !e.disparo || !h || !h.relative_humidity_2m) return null;   // si ya está seca, toca destender
+    var aj = ajusteTipo(datos.ajusteSecado, datos.colada && datos.colada.tipo, e.repaso ? REPASO : 1);
+    var r = { desde: e.disparo, horas: (ahora - e.disparo) / HORA_MS, hecho: hechoFuera(h, e.disparo, ahora, aj.fuera), meter: null };
+    if (secaEn(h, a, e.disparo, 'fuera', datos.avisos, aj) !== null) return r;   // llega a secar sin mojarse
+    var m = horaMeter(h, a, ahora, datos.avisos);
+    if (m === null) return r;
+    var alMeter = Math.min(0.95, hechoFuera(h, e.disparo, m, aj.fuera));
+    r.meter = m; r.motivo = motivoDentro(h, a, datos.avisos, ahora);
+    r.secaDentro = secaMetida(h, a, m, alMeter, aj); r.calefactor = alMeter < 0.5;
+    return r;
+  }
+  // Lo que toca ahora en la colada, en una frase (pantalla «Colada», 22 dic 2026). Va por orden: lo que se moja, lo que está
+  // en la lavadora, lo que está seco y, si no hay nada, cuándo poner la siguiente.
+  // plan: planLavadora(…); dejo: «la dejo fuera» ya dicho. → { id, titulo, texto }
+  var METER_AVISO_H = 2;
+  function hayQueMeter(f, ahora, dejo) { return !!f && f.meter !== null && !dejo && ahora >= f.meter - METER_AVISO_H * HORA_MS; }
+  function tituloMeter(f, ahora) { return f.meter - ahora <= 10 * 60000 ? 'Mete la ropa ya' : 'Mete la ropa antes de las ' + hhmm2(f.meter); }
+  function pasoColada(datos, est, f, plan, ahora, dejo) {
+    var t = {}, lavH = ((datos.colada && datos.colada.lavadoH) || LAVADO_H) * HORA_MS;
+    (datos.tareas || []).forEach(function (x) { t[x.id] = x; });
+    function donde(c) {   // cómo tender esa colada
+      if (!c) return 'No queda sitio: destiende antes lo que haya.';
+      var x = !c.fuera ? 'Todo dentro, con el calefactor' + (c.motivo ? ' (' + c.motivo + ')' : '') + '.' : c.sitios === 'salon+carmen' ? 'Lo grande, fuera. Lo pequeño, dentro.' : 'Todo fuera.';
+      return x + (c.meter ? ' Habrá que meterla ' + diaDe(c.meter, ahora) + 'antes de las ' + hhmm2(c.meter) + (c.motivo ? ' (' + c.motivo + ')' : '') + '.' : ' Seca ' + cuandoSeca(horaNormal(c.seca), ahora) + '.');
+    }
+    if (hayQueMeter(f, ahora, dejo)) return { id: 'meter', titulo: tituloMeter(f, ahora), texto: (f.motivo ? f.motivo.replace(/^(\S+ )(.)/, function (x, i, c) { return i + c.toUpperCase(); }) + '. ' : '') +
+      (f.hecho >= 0.7 ? 'Le falta poco' : f.hecho >= 0.4 ? 'Va por la mitad' : 'Aún le falta bastante') + '.' +
+      (f.secaDentro ? ' Dentro acabará de secarse ' + cuandoSeca(horaNormal(f.secaDentro), ahora) + ', sin calefactor.' : '') };
+    if (t['calefactor-on']) return { id: 'calefactor-on', titulo: 'Enciende el calefactor', texto: 'Con el enchufe programado, la puerta cerrada y la ventana abierta.' };
+    if (est.olvidada) return { id: 'relavar', titulo: 'Vuelve a lavarla', texto: 'Lleva ' + est.horasOlvidada + ' h en la lavadora sin tender y cogerá olor.' };
+    if (est.porTender) return { id: 'tender', titulo: 'Tiende ya', texto: donde(est.actual) };
+    if (t['calefactor-off']) return { id: 'calefactor-off', titulo: 'Comprueba la ropa', texto: 'El calefactor ya ha acabado. ¿Está seca?' };
+    var s = t['destender-' + FUERA], c = t['destender-' + DENTRO];
+    if (s || c) return { id: s ? 'destender-' + FUERA : 'destender-' + DENTRO, titulo: 'Ya puedes destender',
+      texto: s && c ? 'Está seco lo de fuera y lo de dentro.' : s ? 'Lo de fuera está seco.' : 'Lo de dentro está seco.' };
+    if (est.lavando) return { id: 'lavando', titulo: 'Lavando hasta las ' + hhmm2(est.lavando), texto: 'Luego, a tender. ' + (est.actual ? donde(est.actual) : '') };
+    if (!plan) return { id: 'poner', titulo: 'Lavadora libre', texto: est.libres && est.libres.salon === Infinity && est.libres.carmen === Infinity ? 'Pero no queda sitio para tender.' : 'Sin previsión del tiempo: tiende donde veas mejor.' };
+    var p = plan.suele || plan, ya = ahora >= p.desde - 5 * 60000;
+    return { id: 'poner', titulo: ya ? 'Pon una lavadora ya' : 'Pon una lavadora ' + diaDe(p.desde, ahora) + 'a las ' + hhmm2(p.desde),
+      texto: 'Acaba a las ' + hhmm2(ya ? ahora + lavH : p.tender) + ' y ' + (plan.meter ? 'seca fuera hasta las ' + hhmm2(plan.meter) + '; luego, dentro' :
+        plan.fuera ? 'seca fuera ' + cuandoSeca(horaNormal(p.seca), ahora) : 'seca dentro, con el calefactor' + (plan.motivo ? ' (' + plan.motivo + ')' : '')) + '.' +
+        (plan.suele ? ' Soléis ponerla a esa hora.' : '') + (plan.ahorro ? ' Esperar ahorra unos ' + plan.ahorro + ' kWh de calefactor.' : '') };
+  }
+
+  // Hábitos aprendidos (los calcula el servidor, habitos_): lo que no urge no se pide hasta una hora antes de cuando soléis
+  // hacerlo. Nunca lo urgente (importancia 1–3), ni lo que tiene su propio plan, ni lo que ya va muy pasado.
+  function horaTxt(x) { var m = Math.round(x * 4) * 15; return ('0' + Math.floor(m / 60) % 24).slice(-2) + ':' + ('0' + m % 60).slice(-2); }
+  function ajustarHabito(t, hab, ahora) {
+    var o = hab && hab[t.id];
+    if (!o || !o.claro || t.hechaHoy || t.opcional || (t.tipo !== 'cada' && t.tipo !== 'diaria') || (t.imp || 4) < 4 || t.id === VENTILAR || CLIMA_TAREAS.indexOf(t.id) >= 0) return t;
+    if (!(t.r >= 0.75) || t.r >= 1.5) return t;
+    var d = new Date(ahora); d.setHours(d.getHours() - 5); d.setHours(0, Math.round(o.de * 60) - 60, 0, 0);   // el día acaba a las 5:00
+    if (ahora >= d.getTime()) return t;
+    var x = {}; for (var k in t) x[k] = t[k];
+    x.r = 0.7; x.clima = '🕙 Soléis hacerlo sobre las ' + horaTxt(o.h);
+    return x;
   }
 
   // «Poner lavadora»: el texto del mejor momento y, si es ya, que suba; si es más tarde, que no apriete.
@@ -905,7 +1029,8 @@
     if (!h || !h.relative_humidity_2m || !h.shortwave_radiation) return '';
     var f = secaEn(h, a, ahora, 'fuera', avisos, ajuste);
     if (f !== null) return f - ahora <= SECADO_BUENO_H * HORA_MS ? '☀️' : '☁️ Fuera seca ' + cuandoSeca(horaNormal(f), ahora) + '.';
-    var m = motivoDentro(h, a, avisos, ahora);
+    var m = motivoDentro(h, a, avisos, ahora), tr = tramoFuera(h, a, ahora, avisos, ajusteTipo(ajuste));
+    if (tr) return '⛅ Fuera hasta ' + (diaDe(tr.meter, ahora) && diaDe(tr.meter, ahora) + 'a ') + 'las ' + hhmm2(tr.meter) + ' (' + m + '); luego, dentro.';
     m = m === 'fuera no seca' ? '🏠 Fuera no seca' : m.replace(/ (\S)/, function (x, c) { return ' ' + c.toUpperCase(); });
     return m + ': todo dentro + ' + calefactorTxt(ajuste) + '.';
   }
@@ -920,6 +1045,10 @@
   }
   // Planes de «Destender» para el servidor: cuándo estará seca cada colada aún tendida, a una hora normal.
   // Solo de las que aún esperan (las que ya tocan no se mueven). → ['destender-salon:tendida:desde:desde', …]
+  function metidaEn(datos, e) {   // lo que le faltaba por secar (0,1–1) a la ropa metida a medio secar; 0 si no es el caso
+    var m = datos.metida;
+    return m && e.id === 'destender-' + DENTRO && e.disparo === m.t ? Math.max(FALTA_MIN, 1 - m.hecho) : 0;
+  }
   function planesDestender(datos, h, a, avisos, ajuste) {
     if (!datos || !h || !h.relative_humidity_2m) return [];
     var tipo = datos.colada && datos.colada.tipo;
@@ -927,8 +1056,10 @@
       var sitio = e.id === 'destender-' + FUERA ? 'fuera' : e.repaso ? 'dentro' : datos.calefactor ? 'calefactor' : datos.dentroTodo ? 'dentroTodo' : 'dentro';
       // Repaso («faltaba algo»): solo queda lo gordo y ya medio seco → un tercio del tiempo.
       var en = datos.encendido;   // ya encendido: las horas que se programaron en el enchufe (a su potencia)
+      var falta = metidaEn(datos, e);   // vino de fuera a medio secar
       var seca = sitio === 'calefactor' && en && en.h && en.t >= e.disparo ? en.t + en.h * HORA_MS :
-        secaEn(h, a, e.disparo, sitio, avisos, ajusteTipo(ajuste, tipo, e.repaso ? REPASO : 1));
+        sitio === 'calefactor' && falta ? e.disparo + horasCalef(ajuste, CALEFACTOR_KW) * falta * HORA_MS :
+        secaEn(h, a, e.disparo, sitio, avisos, ajusteTipo(ajuste, tipo, falta || (e.repaso ? REPASO : 1)));
       if (seca === null) return '';
       var t = horaNormal(Math.max(seca, e.disparo + HORA_MS));
       return e.id + ':' + e.disparo + ':' + t + ':' + t;
@@ -1489,7 +1620,8 @@
     var sinAviso = enGAS && WEB_FUERA && urlBase && cfg.clave && cfg.quien && !quienTemporal ? '<a class="aviso" target="_top" href="' + esc(WEB_FUERA + '#' +
       ['clave=' + encodeURIComponent(cfg.clave), 'quien=' + encodeURIComponent(cfg.quien), cfg.firma ? 'firma=' + cfg.firma : '', 'api=' + encodeURIComponent(urlBase)]
         .filter(Boolean).join('&')) + '">✨ Abrir sin el aviso de Google ›</a>' : '';
-    $('avisos').innerHTML = sinAviso + (datos.viaje ? '<div data-viaje>✈️ De viaje desde ' + cuando(datos.viaje) + ' · todo en pausa. <b>¿Ya estáis?</b></div>' :
+    var fu = fueraAhora(ahora), aviMeter = hayQueMeter(fu, ahora, dejoFuera(fu)) ? '<div data-meter role="button">' + ((fu.motivo || '').split(' ')[0] || '🌧️') + ' ' + esc(tituloMeter(fu, ahora)) + ' ›</div>' : '';
+    $('avisos').innerHTML = sinAviso + aviMeter + (datos.viaje ? '<div data-viaje>✈️ De viaje desde ' + cuando(datos.viaje) + ' · todo en pausa. <b>¿Ya estáis?</b></div>' :
       (datos.viajeros || []).map(function (v) { return '<div data-viaje>✈️ ' + (v.quien === cfg.quien ? 'De viaje' : esc(v.quien) + ' de viaje') + ' desde ' + cuando(v.desde) + '</div>'; }).join('')) + (datos.avisos || []).filter(function (av) { return av.hasta > ahora && av.desde < av.hasta; }).map(function (av) {
       // Se toca y abre el aviso oficial de la AEMET (12 dic 2026).
       var web = /^https:\/\/(www\.)?(aemet\.es|meteoalarm\.org)\//.test(av.web || '') ? av.web : 'https://www.aemet.es/es/eltiempo/prediccion/avisos';
@@ -1509,7 +1641,8 @@
       if (x.id === 'calefactor-on') x.clima = '🔌 Pon el calefactor a ' + CALEFACTOR_KW + ' kW y programa el enchufe ' + horasTxt(horasCalefactor()) + ' (hasta las ' + hhmm(ahora + horasCalefactor() * HORA_MS) + ')';
       if (x.id === 'calefactor-off') x.clima = '¿Seca? Si no, 1 h más';
       if (x.id === 'sacar-ropa' && x.ref && ahora - x.ref > OLVIDADA_H * HORA_MS) x.clima = '😷 Lleva ' + Math.floor((ahora - x.ref) / HORA_MS) + ' h: mejor vuelve a lavarla';
-      try { x = ajustarLavadora(x, clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, datos.colada); } catch (e) {}
+      try { x = ajustarLavadora(x, clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, opColada()); } catch (e) {}
+      try { x = ajustarHabito(x, datos.habitos, ahora); } catch (e) {}
       return x;
     }).sort(porUrgencia);
     // La casa, con lo mismo que se ve en la lista. De viaje, tal cual quedó: sin nada por medio.
@@ -1678,13 +1811,15 @@
       if (id === 'calefactor-off') sub += '<br>Si no: enciéndelo 1 h más con el enchufe.';
       if (id === COLADA || id === 'poner-lavadora') {
         try {
-          var ahF = Date.now() + desfase, pF = planLavadora(clima, aire, ahF, estadoColada(datos, clima, aire, ahF, datos.avisos, datos.ajusteSecado).libres, datos.avisos, datos.ajusteSecado, datos.colada);
+          var ahF = Date.now() + desfase, pF = planLavadora(clima, aire, ahF, estadoColada(datos, clima, aire, ahF, datos.avisos, datos.ajusteSecado).libres, datos.avisos, datos.ajusteSecado, opColada());
           if (pF && pF.ahorro && ahF < pF.desde - 5 * 60000) sub += '<br>' + esc(textoLavadora(pF, ahF)) + '<br>' + esc(textoSinEsperar(pF, ahF));
-          var qt = tipoQueToca(datos.colada && datos.colada.tipos, ahF); if (qt) sub += '<br>' + esc(qt);
         } catch (e) {}
         sub += selectorDura();
       }
-      botones = relavar + preg.opciones.map(function (o) {
+      if (id === COLADA || id === 'poner-lavadora') {   // se marca todo lo que lleva (22 dic 2026: van mezcladas)
+        sub = '¿Qué lleva? Marca todo lo que haya.' + sub.slice(esc(preg.titulo).length);
+        botones = selectorTipos() + '<button class="grande prin" data-listo>✓ Listo</button>' + (id === COLADA ? '' : '<button class="grande" data-nota="no">No hacía falta</button>');
+      } else botones = relavar + preg.opciones.map(function (o) {
         var ocupado = o[1].split('+').some(function (n) { return libres[n] === false; });
         return '<button class="grande prin" data-nota="' + esc(o[1]) + '"' + (ocupado ? ' disabled' : '') + '>' + esc(o[0]) + '</button>';
       }).join('');
@@ -1731,6 +1866,7 @@
       if (!b || b.disabled) return;
       if (b.hasAttribute('data-cerrar')) return cerrar();
       if (b.hasAttribute('data-dura')) return moverDura(Number(b.getAttribute('data-dura')));
+      if (b.hasAttribute('data-tipo')) return marcarTipo(b);
       var dosPregunta = b.hasAttribute('data-dos') && ((preg && !ambosT) || id === VENTILAR || id === 'calefactor-on');
       if (!b.hasAttribute('data-persona') && !dosPregunta) fichaId = null;   // hace algo: no es una ficha cerrada sin más
       if (dosPregunta) return preguntarHecha(id, LOS_DOS);   // primero, su pregunta de siempre
@@ -1743,8 +1879,8 @@
         return llamar('reanudar', { id: id }).then(function (r) { recibir(r); avisar('▶ ' + t.nombre + ': otra vez pendiente'); }).catch(fallo);
       }
       if (b.hasAttribute('data-persona')) return preguntarHecha(id, b.getAttribute('data-persona'));
-      if (b.hasAttribute('data-nota')) {
-        var nt = b.getAttribute('data-nota');
+      if (b.hasAttribute('data-nota') || b.hasAttribute('data-listo')) {
+        var nt = b.hasAttribute('data-listo') ? (id === COLADA ? '' : '>lavadora:') + tiposMarcados() : b.getAttribute('data-nota');
         if (id === 'calefactor-on' && !nt) nt = 'h' + horasCalefactor() + '@' + CALEFACTOR_KW;   // horas en el enchufe @ kW
         var conDura = (id === COLADA || /^>lavadora/.test(nt)) && duraSel !== duraNormal();
         cerrar(); marcar(id, persona, nt, conDura ? { dura: duraSel } : null);
@@ -1889,6 +2025,23 @@
     var m = Math.round(h * 60), hh = Math.floor(m / 60), mm = m % 60;
     return hh ? hh + ' h' + (mm ? ' ' + mm + "'" : '') : mm + ' min';
   }
+  // Qué lleva la lavadora: uno o varios. Sale marcado lo de la última vez.
+  var TIPOS_TXT = { ropa: 'Ropa', sabanas: 'Sábanas', toallas: 'Toallas' };
+  function selectorTipos() {
+    var ya = String((datos && datos.colada && datos.colada.tipo) || 'ropa').split('+');
+    return '<div class="tipos">' + Object.keys(TIPOS_TXT).map(function (k) {
+      var on = ya.indexOf(k) >= 0;
+      return '<button data-tipo="' + k + '" aria-pressed="' + on + '">' + (on ? '✓ ' : '') + TIPOS_TXT[k] + '</button>';
+    }).join('') + '</div>';
+  }
+  function tiposMarcados() {
+    return [].map.call($('hoja').querySelectorAll('[data-tipo][aria-pressed=true]'), function (b) { return b.getAttribute('data-tipo'); }).join('+') || 'ropa';
+  }
+  function marcarTipo(b) {
+    var on = b.getAttribute('aria-pressed') !== 'true';
+    if (!on && $('hoja').querySelectorAll('[data-tipo][aria-pressed=true]').length < 2) return;   // algo tiene que llevar
+    b.setAttribute('aria-pressed', on); b.textContent = (on ? '✓ ' : '') + TIPOS_TXT[b.getAttribute('data-tipo')];
+  }
   function selectorDura(h) {
     duraSel = h || duraNormal();
     return '<span class="dura"><br>Dura <button data-dura="-0.25" aria-label="Menos">−</button> <b id="duraTxt">' + duraTxt(duraSel) +
@@ -1952,7 +2105,10 @@
     else preguntarHecha(id);
   }
 
-  function horasCalefactor(kw) { return horasCalef(datos && datos.ajusteSecado, kw || CALEFACTOR_KW); }
+  function horasCalefactor(kw) {
+    var h = horasCalef(datos && datos.ajusteSecado, kw || CALEFACTOR_KW), m = datos && datos.metida;
+    return m && m.calefactor ? Math.max(1, Math.round(h * Math.max(FALTA_MIN, 1 - m.hecho) * 2) / 2) : h;   // vino medio seca de fuera
+  }
   function horasTxt(h) { return Math.floor(h) + ' h' + (h % 1 ? ' 30 min' : ''); }
   function ropaDentro() { return !!(datos && datos.estadoTendederos && datos.estadoTendederos[DENTRO] && datos.estadoTendederos[DENTRO] !== 'libre'); }
 
@@ -1999,67 +2155,166 @@
     if (est.olvidada) return '😷 lleva ' + est.horasOlvidada + ' h: a lavar otra vez';
     if (est.porTender) return 'lista para tender';
     try {
-      var p = planLavadora(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, datos.colada);
-      if (p) return ahora >= p.desde - 5 * 60000 ? 'ponla ya' : (p.ahorro ? '⏳ ' : '') + 'mejor ' + diaDe(p.desde, ahora) + hh00(p.desde);
+      var f = fueraAhora(ahora);
+      if (hayQueMeter(f, ahora, dejoFuera(f))) return 'métela antes de las ' + hhmm(f.meter);
+      if (est.seco && (est.seco[FUERA] || est.seco[DENTRO])) return 'seca: a destender';
+      var p = planLavadora(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, opColada()), q = p && (p.suele || p);
+      if (p) return ahora >= q.desde - 5 * 60000 ? 'ponla ya' : 'mejor ' + diaDe(q.desde, ahora) + hhmm(q.desde);
     } catch (e) {}
     return '';
   }
-  function dondeColada(c) {
-    return !c.fuera ? (c.sinCalefactor ? '🏠 todo dentro, sin calefactor' : '🔥 todo dentro + ' + calefactorTxt(datos.ajusteSecado)) + (c.motivo ? ' (' + c.motivo + ')' : '') :
-      c.sitios === 'salon+carmen' ? '☀️ grande fuera, pequeña dentro' : '☀️ todo fuera';
+  // Lo que dura y tarda la lavadora, y a qué hora soléis ponerla (si hay costumbre clara).
+  function opColada() {
+    var o = {}, c = (datos && datos.colada) || {}, h = datos && datos.habitos && datos.habitos[COLADA];
+    for (var k in c) o[k] = c[k];
+    if (h && h.claro && h.h < 24) o.suele = h.h;
+    return o;
   }
-  function abrirColada() {
-    var ahora = Date.now() + desfase, op = (datos && datos.colada) || {}, est, lista = [];
-    try { est = estadoColada(datos, clima, aire, ahora, datos.avisos, datos.ajusteSecado); } catch (e) { est = { libres: {}, seco: {} }; }
-    try { lista = planColada(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, op, 3); } catch (e) {}
-    function buscar(lista, id) { return (lista || []).filter(function (x) { return x.id === id; })[0]; }
-    // Breve (Jesús, 12 dic 2026): lo que importa es a qué hora está lista la lavadora y cuándo está seca la ropa.
-    function corto(t) { return horaCorta(t, ahora); }
-    function dondeIcono(c) { return c.fuera ? '☀️' : '🏠'; }
-    function tendedero(sitio, icono) {   // tocándolo se cambia a mano
-      var e = buscar(datos.esperas, 'destender-' + sitio), estado = (est.estados || {})[sitio] || 'libre';
-      var txt = est.seco[sitio] ? '✅ a destender' : ICONO_TENDEDERO[estado] + (e && !e.pospuesta ? ' seca ' + corto(e.hasta) : '');
-      return '<span class="fila-t" data-rack="' + sitio + '">' + icono + ' <b>' + txt + '</b></span>';
+  function fueraAhora(ahora) { try { return ropaFuera(datos, clima, aire, ahora); } catch (e) { return null; } }
+  function dejoFuera(f) { return !!f && guardado('dejofuera') === String(f.desde); }   // «La dejo fuera»: no insistir con esa ropa
+
+  // Los tres dibujos de papel: 0 la lavadora, 1 la cuerda de fuera (con el tiempo de Ávila), 2 el tendedero de dentro.
+  function panelColada(i, e, v) {
+    var s = '', am = ambiente(v), T = TONOS[am.tema], noche = v.fase === 'noche', w = e.lluvia ? 'lluvia' : v.tiempo, moja = w === 'lluvia' || w === 'tormenta';
+    function r(x, y, a, b, f, rx) { s += '<rect x="' + x + '" y="' + y + '" width="' + a + '" height="' + b + '" fill="' + f + '"' + (rx ? ' rx="' + rx + '"' : '') + '/>'; }
+    function p(d, f, m) { s += '<path d="' + d + '" fill="' + f + '"' + (m ? ' ' + m : '') + '/>'; }
+    function l(d, k, g) { p(d, 'none', 'stroke="' + k + '" stroke-width="' + (g || 2) + '" stroke-linecap="round" stroke-linejoin="round"'); }
+    function o(x, y, a, b, f) { s += '<ellipse cx="' + x + '" cy="' + y + '" rx="' + a + '" ry="' + b + '" fill="' + f + '"/>'; }
+    function camiseta(x, y, f) { p('M' + x + ' ' + y + 'h7l4 3l4 -3h7l7 7l-6 5v19h-24v-19l-6 -5z', f); }
+    function calcetin(x, y, f) { p('M' + x + ' ' + y + 'h8v12l6 5v4h-14z', f); }
+    if (i === 0) {
+      r(0, 0, 112, 150, T.cuartos[3]); r(0, 138, 112, 12, '#A8744E'); l('M56 0V16', '#7A5138'); p('M42 28q1 -14 14 -14t14 14z', am.luz ? '#FFD35C' : '#3C5A66');
+      r(20, 52, 72, 86, '#fff', 5); r(20, 52, 72, 16, '#E8ECEE', 5); l('M28 60h20', '#8E979B', 3); o(80, 60, 3.5, 3.5, e.on ? '#3F9A5B' : '#8E979B');
+      o(56, 102, 26, 26, '#9DB9D6'); o(56, 102, 20, 20, e.on || e.lista ? '#7FB4DA' : '#C9DDF0');
+      if (e.on) { p('M38 104q8 -16 18 -7q12 -10 19 5q-3 18 -19 19q-14 0 -18 -17z', '#E2583E'); p('M46 108q10 -8 22 0q-2 12 -12 13q-8 -1 -10 -13z', '#F2B632'); }
+      if (e.lista) { p('M40 112q8 -12 16 -6q10 -8 17 4q-4 12 -17 12q-12 0 -16 -10z', '#E2583E'); p('M48 114q8 -6 18 0q-3 8 -9 8q-7 0 -9 -8z', '#F2B632'); }
+    } else if (i === 1) {
+      var cub = moja || w === 'nublado' || w === 'nieve' || w === 'niebla';
+      r(0, 0, 112, 150, noche ? (cub ? '#33254F' : '#2A2358') : moja ? '#9FB4C0' : cub ? '#B7C9D2' : '#9AD3F0');
+      if (!cub) { if (noche) { o(88, 26, 11, 11, '#FFF0C2'); o(93, 22, 10, 10, '#2A2358'); o(24, 22, 1.4, 1.4, '#fff'); o(52, 36, 1.4, 1.4, '#fff'); o(40, 14, 1, 1, '#fff'); } else o(88, 26, 13, 13, '#FFF6E0'); }
+      p('M0 128q28 -22 56 -6t56 -4v32h-112z', w === 'nieve' ? '#E9EFF2' : T.medio); p('M4 118v-20h4v-5h5v5h4v-5h5v5h4v20z', T.muro); p('M86 116v-18h4v-5h5v5h4v-5h5v5h4v20z', T.muro);
+      if (cub) [[52, 14, 1], [10, 20, 0.7]].forEach(function (q) { p('M4 22a11 11 0 0 1 3 -21a17 17 0 0 1 31 -3a13 13 0 0 1 19 9a8 8 0 0 1 -1 15z', moja && !noche ? '#5E7F8E' : T.nube, 'transform="translate(' + q[0] + ' ' + q[1] + ') scale(' + q[2] + ')"'); });
+      if (moja) l('M72 42l-4 10M86 42l-4 10M98 42l-4 10', '#fff');
+      l('M0 56Q56 66 112 56', noche ? '#C7B4DE' : '#4D4D4D', 1.6);
+      if (e.ropa) { camiseta(12, 60, '#E2583E'); r(45, 62, 26, 30, '#fff'); r(45, 85, 26, 3, '#D9DEE1'); p('M82 60h17v32h-7l-1.5 -18l-1.5 18h-7z', '#2F7DC4'); }
+      p('M0 0H112V150H0ZM5 5V140H107V5Z', '#A8744E', 'fill-rule="evenodd"');
+    } else {
+      r(0, 0, 112, 150, T.cuartos[1]); r(0, 138, 112, 12, '#A8744E'); l('M56 0V14', '#7A5138'); o(56, 26, 16, 13, am.luz ? '#FFD35C' : '#FFF7E6');
+      l('M32 78L78 136M80 78L34 136', '#74838A', 3); l('M10 64L30 78H82L102 64', '#5C6A71', 3.5);
+      if (e.ropa) { calcetin(12, 68, '#6A5ACD'); camiseta(38, 80, '#F2B632'); calcetin(70, 80, '#2A9D8F'); calcetin(90, 71, '#E2583E'); }
+      if (e.calor) { r(6, 118, 20, 20, '#5C6A71', 3); l('M11 123v10M16 123v10M21 123v10', '#FF8A3C', 2.4); }
     }
-    var lavadora = est.olvidada ? '😷 ' + est.horasOlvidada + ' h sin tender: vuelve a lavarla' :
-      est.lavando || est.porTender ? '🌀 Lista ' + (est.porTender ? 'ya: a tender' : corto(est.lavando)) +
-        (est.actual ? ' · seca ' + corto(horaNormal(est.actual.seca)) + ' ' + dondeIcono(est.actual) : '') : '';
-    var html = '<h2>🧺 Colada</h2><div class="colada">' + (lavadora ? '<div' + (est.lavando || est.porTender ? ' class="fila-t" data-acaba' : '') + '>' + esc(lavadora) +
-      (est.lavando || est.porTender ? ' <span class="det">⏱</span>' : '') + '</div>' : '') +
-      '<div>' + tendedero(FUERA, '☀️') + ' &nbsp; ' + tendedero(DENTRO, '🏠') + ' <span class="det">✏️</span></div>' + lineaCalefactor() + '</div>';
-    if (lista.length) {
-      html += '<div class="colada">' + lista.map(function (p) {
-        return '<div>▶️ ' + esc(lineaLavadora(p, ahora)) + '</div>';
-      }).join('') + (lista[0].ahorro ? '<div class="det">⏳ Esperar ahorra ~' + lista[0].ahorro + ' kWh del calefactor. ' + esc(textoSinEsperar(lista[0], ahora)) + '</div>' : '') + '</div>';
-    } else if (!clima) html += '<p>Sin previsión.</p>';
-    else html += '<p>Tendederos ocupados 48 h.</p>';
-    // Sin lavadoras que haya que tender a deshoras: si ahora acabaría de noche, no se puede poner.
-    var queToca = tipoQueToca(op.tipos, ahora);
-    if (queToca) html += '<p>' + esc(queToca) + '</p>';
-    var lavMs = (op.lavadoH || LAVADO_H) * HORA_MS, acaba = ahora + lavMs, deshora = horaNormal(acaba) !== acaba;
-    if (!est.lavando && !est.porTender && deshora)
-      html += '<p>🌙 Acabaría de noche: desde ' + cuando(horaNormal(horaNormal(acaba) - lavMs)) + '.</p>';
+    return '<svg viewBox="0 0 112 150" aria-hidden="true">' + s + '</svg>';
+  }
+
+  function abrirColada() {
+    if (!datos) return;
+    var ahora = Date.now() + desfase, op = opColada(), est, lista = [], f = fueraAhora(ahora), dejo = dejoFuera(f), yo = PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '';
+    try { est = estadoColada(datos, clima, aire, ahora, datos.avisos, datos.ajusteSecado); } catch (e) { est = { libres: {}, seco: {}, estados: {} }; }
+    try { lista = planColada(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, op, 2); } catch (e) {}
+    var paso = pasoColada(datos, est, f, lista[0], ahora, dejo), c = est.actual, v = vistaVentana(cielo, ahora);
     var pend = function (id) { return (datos.tareas || []).some(function (x) { return x.id === id; }); };
-    var botones = '<button class="grande prin" data-poner' + (est.lavando || est.porTender || deshora ? ' disabled' : '') + '>▶️ He puesto una lavadora</button>';
-    Object.keys(BOTON_COLADA).forEach(function (id2) {
-      if (pend(id2)) botones += '<button class="grande' + (id2 === 'sacar-ropa' ? ' prin' : '') + '" data-tarea="' + id2 + '">' + BOTON_COLADA[id2] + '</button>';
-    });
-    abrir(html + '<div class="fila">' + botones + '</div><div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>');
+    function tendedero(sitio) {   // el estado, en corto
+      var e = buscarEn(datos.esperas, 'destender-' + sitio), estado = (est.estados || {})[sitio] || 'libre';
+      if (est.seco[sitio]) return 'seca';
+      if (sitio === FUERA && f && f.meter !== null && !dejo) return 'métela ' + diaDe(f.meter, ahora) + 'antes de las ' + hhmm(f.meter);
+      if (e && !e.pospuesta) return 'seca ' + horaCorta(e.hasta, ahora) + (estado === 'lleno' ? ' · lleno' : '');
+      return NOMBRE_ESTADO[estado];
+    }
+    function boton(clase, attr, txt, no) { return '<button class="' + clase + '" ' + attr + (no ? ' disabled' : '') + '>' + txt + '</button>'; }
+    var prin = function (a, t, no) { return boton('grande prin', a, t, no); }, sec = function (a, t, no) { return boton('sec', a, t, no); };
+    // Sin lavadoras que haya que tender a deshoras: si ahora acabaría de noche, no se puede poner.
+    var lavMs = (op.lavadoH || LAVADO_H) * HORA_MS, deshora = horaNormal(ahora + lavMs) !== ahora + lavMs, ocupada = !!(est.lavando || est.porTender);
+    var b1 = '', b2 = [], id = paso.id;
+    if (id === 'meter') {
+      b1 = prin('data-meter=""', 'La he metido');
+      if (f.calefactor) b2.push(sec('data-meter="c"', 'La he metido, con calefactor'));
+      b2.push(sec('data-hecha="destender-' + FUERA + '" data-n="seco"', 'Ya está seca y guardada'), sec('data-dejo', 'La dejo fuera'));
+    } else if (id === 'relavar') {
+      b1 = prin('data-hecha="sacar-ropa" data-n=">lavadora:' + esc((datos.colada || {}).tipo || 'ropa') + '"', 'La vuelvo a lavar', deshora);
+      b2.push(sec('data-tarea="sacar-ropa"', 'La tiendo igual'), sec('data-acaba', 'Aún no ha acabado'));
+    } else if (id === 'tender') {
+      var nota = !c ? '' : c.fuera ? c.sitios : 'carmen+calefactor';
+      if (nota) b1 = prin('data-hecha="sacar-ropa" data-n="' + nota + '"', 'Tendida así'); else b1 = prin('data-tarea="sacar-ropa"', 'La he tendido');
+      b2.push(sec('data-tarea="sacar-ropa"', 'Tendida de otra forma'), sec('data-acaba', 'Aún no ha acabado'));
+    } else if (id === 'lavando') b2.push(sec('data-acaba', 'Acaba antes o después'), sec('data-tarea="sacar-ropa"', 'Ya la he tendido'));
+    else if (/^destender-/.test(id)) {
+      b1 = prin('data-hecha="' + id + '" data-n="seco"', 'Destendida' + (pend('destender-' + FUERA) && pend('destender-' + DENTRO) ? ' la de fuera' : ''));
+      b2.push(sec('data-hecha="' + id + '" data-n="humedo"', 'Una parte sigue húmeda'));
+      if (id !== 'destender-' + DENTRO && pend('destender-' + DENTRO)) b2.push(sec('data-hecha="destender-' + DENTRO + '" data-n="seco"', 'Destendida la de dentro'));
+    } else if (id === 'poner') {
+      b1 = prin('data-poner', deshora ? '🌙 Ahora acabaría de noche' : 'La he puesto', deshora);
+      var pl = buscarEn(datos.tareas, 'poner-lavadora');
+      if (yo && pl && toca(pl) && (pl.pos || 0) < POSP_MAX) b2.push(sec('data-hoyno', 'Hoy no'));
+    } else b1 = prin('data-tarea="' + id + '"', id === 'calefactor-on' ? 'Encenderlo' : 'Comprobarla');
+    if (id !== 'poner' && !ocupada && !deshora) b2.push(sec('data-poner', 'He puesto una lavadora'));
+    // Lo que también está pendiente y no es lo primero.
+    if (id === 'meter' && est.porTender) b2.push(sec('data-tarea="sacar-ropa"', 'Tender la lavadora'));
+    if (!/^destender-|^meter$/.test(id)) [FUERA, DENTRO].forEach(function (x) { if (pend('destender-' + x)) b2.push(sec('data-tarea="destender-' + x + '"', x === FUERA ? 'Destender lo de fuera' : 'Destender lo de dentro')); });
+    if (id !== 'calefactor-off' && pend('calefactor-off')) b2.push(sec('data-tarea="calefactor-off"', 'Comprobar el calefactor'));
+    var otra = id === 'poner' ? lista[1] : id === 'lavando' ? lista[0] : null, calor = lineaCalefactor();
+    var hayDentro = !!est.seco[DENTRO] || (est.estados || {})[DENTRO] === 'sitio' || (est.estados || {})[DENTRO] === 'lleno';
+    var hayFuera = !!est.seco[FUERA] || (est.estados || {})[FUERA] === 'sitio' || (est.estados || {})[FUERA] === 'lleno';
+    abrir('<h2>Colada</h2><div class="paneles">' +
+      '<button data-lavadora>' + panelColada(0, { on: !!est.lavando, lista: est.porTender }, v) + '<b>Lavadora</b><small>' + (est.lavando ? 'hasta las ' + hhmm(est.lavando) : est.olvidada ? est.horasOlvidada + ' h sin tender' : est.porTender ? 'lista' : 'libre') + '</small></button>' +
+      '<button data-rack="' + FUERA + '">' + panelColada(1, { ropa: hayFuera, lluvia: id === 'meter' && /lluvia|tormenta/.test(f.motivo || '') }, v) + '<b>Fuera</b><small>' + esc(tendedero(FUERA)) + '</small></button>' +
+      '<button data-rack="' + DENTRO + '">' + panelColada(2, { ropa: hayDentro, calor: !!calor }, v) + '<b>Dentro</b><small>' + esc(tendedero(DENTRO)) + '</small></button></div>' +
+      '<div class="frase"><h3>' + esc(paso.titulo) + '</h3><p>' + esc(paso.texto) + '</p></div>' +
+      (b1 ? '<div class="fila">' + b1 + '</div>' : '') + (b2.length ? '<div class="fila">' + b2.join('') + '</div>' : '') +
+      (calor && id !== 'calefactor-on' && id !== 'calefactor-off' ? '<p style="margin:12px 2px 0">' + calor.replace(/<\/?div>/g, '') + '</p>' : '') +
+      (otra ? '<p style="margin:12px 2px 0">Siguiente hora buena: ' + esc(diaDe(otra.desde, ahora) + 'a las ' + hhmm(otra.desde)) + '.</p>' : '') +
+      '<div class="fila"><button class="sec" data-habitos>Lo que he aprendido</button><button class="sec" data-cerrar>Cerrar</button></div>');
     $('hoja').onclick = function (ev) {
-      var r = ev.target.closest('[data-rack]');
-      if (r) return elegirTendedero(r.getAttribute('data-rack'));
-      if (ev.target.closest('[data-acaba]')) return elegirDuracion(PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '');
       var b = ev.target.closest('button');
       if (!b || b.disabled) return;
       if (b.hasAttribute('data-cerrar')) return cerrar();
-      if (b.hasAttribute('data-poner')) { cerrar(); return pulsarEvento(COLADA); }
+      if (b.hasAttribute('data-habitos')) return abrirHabitos();
+      if (b.hasAttribute('data-rack')) return elegirTendedero(b.getAttribute('data-rack'));
+      if (b.hasAttribute('data-lavadora')) { if (ocupada) return elegirDuracion(yo); if (deshora) return avisar('🌙 Ahora acabaría de noche'); }
+      if (b.hasAttribute('data-acaba')) return elegirDuracion(yo);
+      if (b.hasAttribute('data-poner') || b.hasAttribute('data-lavadora')) { cerrar(); return pulsarEvento(COLADA); }
       if (b.hasAttribute('data-tarea')) return preguntarHecha(b.getAttribute('data-tarea'));
+      if (b.hasAttribute('data-dejo')) { guardar('dejofuera', String(f.desde)); pintar(); return abrirColada(); }
+      if (b.hasAttribute('data-hoyno')) { cerrar(); return posponer('poner-lavadora', yo, manana8(Date.now() + desfase)); }
+      if (b.hasAttribute('data-hecha')) {   // desde la tablet no se sabe quién: la ficha lo pregunta
+        if (!yo) return preguntarHecha(b.getAttribute('data-hecha'));
+        cerrar(); return marcar(b.getAttribute('data-hecha'), yo, b.getAttribute('data-n'));
+      }
+      if (b.hasAttribute('data-meter')) return meterRopa(f, b.getAttribute('data-meter') === 'c', yo);
+    };
+  }
+  // «La he metido»: el servidor apunta cuánto se había secado ya fuera, y pasa a contar como tendida dentro.
+  function meterRopa(f, calefactor, quien) {
+    cerrar();
+    llamar('meter', { quien: quien, hecho: Math.round(f.hecho * 100), calefactor: calefactor ? '1' : '' }).then(function (r) {
+      recibir(r);
+      avisar('🏠 Metida dentro' + (calefactor ? ': enciende el calefactor' : ''), function () {
+        llamar('meter', { deshacer: '1' }).then(function (r2) { recibir(r2); avisar('Deshecho'); }).catch(fallo);
+      });
+    }).catch(fallo);
+  }
+
+  // Lo aprendido de los hábitos (22 dic 2026): a qué hora y cada cuánto se hace cada cosa de verdad. Barra: de 5:00 a 5:00.
+  function abrirHabitos() {
+    var hab = (datos && datos.habitos) || {}, x = function (h) { return (h - 5) / 24 * 100; };
+    var filas = (datos.todas || []).filter(function (t) { return hab[t.id] && CLIMA_TAREAS.indexOf(t.id) < 0; }).map(function (t) {
+      var o = hab[t.id], txt = [o.claro ? 'sobre las ' + horaTxt(o.h) : '', o.cada ? 'cada ' + o.cada + (o.cada === 1 ? ' día' : ' días') : ''].filter(Boolean).join(' · ');
+      return { n: (o.claro ? 2 : 0) + (o.cada ? 1 : 0), nombre: t.nombre, html: '<div class="habito' + (txt ? ' claro' : '') + '"><div><b>' + (t.mia ? '🔒 ' : '') + esc(t.nombre) + '</b><span>' + (txt || 'sin costumbre aún') + '</span></div>' +
+        '<i><u style="left:' + x(o.de).toFixed(1) + '%;width:' + (x(o.a) - x(o.de)).toFixed(1) + '%"></u></i>' + (o.cada ? '<small class="det">En la tarea pone cada ' + o.cadaPuesta + '</small>' : '') + '</div>' };
+    }).sort(function (a, b) { return b.n - a.n || a.nombre.localeCompare(b.nombre); });
+    abrir('<h2>Lo que he aprendido</h2><p>Miro cuándo hacéis cada cosa y la pido hacia entonces. Lo urgente no se retrasa.</p><div class="scroll">' +
+      (filas.length ? filas.map(function (q) { return q.html; }).join('') : '<p>Aún nada: hacen falta más días.</p>') + '</div>' +
+      '<div class="fila">' + (filas.length ? '<button class="sec" data-olvidar>Olvidar lo aprendido</button>' : '') + '<button class="sec" data-cerrar>Cerrar</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-si')) { cerrar(); return llamar('olvidar', {}).then(function (r) { recibir(r); avisar('Olvidado: empiezo de cero'); }).catch(fallo); }
+      if (b.hasAttribute('data-olvidar')) { b.removeAttribute('data-olvidar'); b.setAttribute('data-si', ''); b.textContent = '¿Seguro? Empiezo de cero'; }
     };
   }
   // ---------- tendederos a mano (12 dic 2026) ----------
   var ICONO_TENDEDERO = { libre: '🟢', sitio: '🟡', lleno: '🔴' }, NOMBRE_ESTADO = { libre: 'libre', sitio: 'queda sitio', lleno: 'lleno' };
-  var BOTON_COLADA = { 'sacar-ropa': '👕 Tender', 'destender-salon': 'Destender (salón)', 'destender-carmen': 'Destender (hab. Carmen)',
-    'calefactor-on': '🔥 Encender calefactor', 'calefactor-off': 'Comprobar la ropa (calefactor)' };
   function lineaCalefactor() {
     var on = (datos.esperas || []).concat(datos.tareas || []).filter(function (x) { return x.id === 'calefactor-on' || x.id === 'calefactor-off'; })[0];
     if (!on) return '';
@@ -2218,16 +2473,16 @@
     if (!casa) return;
     abrir('<h2>🏠 La casa</h2><div class="casag">' + casaSVG(casa, 'g') + (casa.n ? '' : '<p>💚 Todo en orden</p>') + '</div>' + (casa.vista ? '<p>' + textoVentana(casa.vista) + '</p>' : '') +
       '<p>' + (casa.n ? 'Queda' + (casa.n === 1 ? ' 1 cosa' : 'n ' + casa.n + ' cosas') + ' por hacer. ' : '') + 'Cada tarea hecha ordena su rincón, la haga quien la haga.</p>' +
-      '<div class="fila">' + (cfg.quien === 'panel' ? '' : '<button class="grande" data-racha>🔥 Tu racha</button>') + '<button class="grande" data-cerrar>Cerrar</button></div>');
+      '<div class="fila">' + (cfg.quien === 'panel' ? '' : '<button class="grande" data-racha>🔥 Tu racha</button>') + '<button class="grande" data-habitos>🕙 Hábitos</button>' + '<button class="grande" data-cerrar>Cerrar</button></div>');
     $('hoja').onclick = function (ev) {
       var b = ev.target.closest('button');
       if (!b) return;
-      if (b.hasAttribute('data-racha')) abrirProgreso(); else cerrar();
+      if (b.hasAttribute('data-racha')) abrirProgreso(); else if (b.hasAttribute('data-habitos')) abrirHabitos(); else cerrar();
     };
   }
   $('bProgreso').onclick = $('casa').onclick = abrirCasa;
   $('bViaje').onclick = abrirViaje;
-  $('avisos').addEventListener('click', function (ev) { if (ev.target.closest('[data-viaje]')) abrirViaje(); });
+  $('avisos').addEventListener('click', function (ev) { if (ev.target.closest('[data-meter]')) return abrirColada(); if (ev.target.closest('[data-viaje]')) abrirViaje(); });
 
   // Tareas personales (8 dic 2026, idea de Carmen): «Solo para mí» → solo la ve este móvil (lo filtra el servidor).
   $('bNueva').onclick = function () {

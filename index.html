@@ -810,8 +810,8 @@
   // Mejor rango para poner la lavadora en las próximas «horas» (36 por defecto), desde las 8 y acabando antes de las 22:
   // el primer rango en que lo grande seca fuera en ≤ 8 h. Si no hay, la primera hora posible (fuera aunque tarde, o
   // dentro con el calefactor). Cuenta lo que tarda la lavadora y tender, y cuándo se libera cada tendedero.
+  // La hora de costumbre no cuenta: siempre la primera buena, a primera hora (Jesús, 22 dic 2026).
   // opc: { lavadoH, tenderMin, horas }. → { desde, hasta, tender, fuera, sitios, seca, secaPeq, motivo } | null
-  var SUELE_MARGEN_H = 4;
   function planLavadora(h, a, ahora, libres, avisos, ajuste, opc) {
     if (!h || !h.time || !h.relative_humidity_2m || !h.shortwave_radiation) return null;
     opc = opc || {};
@@ -837,12 +837,6 @@
     if (respaldo && respaldo !== p && respaldo.desde < p.desde) {   // se puede antes, pero peor: «si no puede esperar»
       respaldo.tender = respaldo.desde + lav; p.ya = respaldo;
       if (!respaldo.fuera && !respaldo.sinCalefactor) p.ahorro = Math.round(horasCalef(ajuste, CALEFACTOR_KW) * CALEFACTOR_KW);
-    }
-    // A la hora de costumbre (opc.suele, aprendida), si ese día da igual: mismo sitio y seca a la vez, 4 h más o menos.
-    if (opc.suele) {
-      var u = new Date(p.desde); u.setHours(0, Math.round(opc.suele * 60 / 15) * 15, 0, 0); u = u.getTime();
-      var cu = u > Math.max(ahora, p.desde) && horaNormal(u + lav) === u + lav && u >= L.lavadora ? cargaEn(h, a, u + lav, L, avisos, ajuste, opc.tenderMin) : null;
-      if (cu && cu.fuera === p.fuera && cu.buena === p.buena && cu.meter === p.meter && horaNormal(cu.seca) <= horaNormal(p.seca) + SUELE_MARGEN_H * HORA_MS) p.suele = { desde: u, tender: u + lav, seca: cu.seca };
     }
     return p;
   }
@@ -999,11 +993,11 @@
       texto: s && c ? 'Está seco lo de fuera y lo de dentro.' : s ? 'Lo de fuera está seco.' : 'Lo de dentro está seco.' };
     if (est.lavando) return { id: 'lavando', titulo: 'Lavando hasta las ' + hhmm2(est.lavando), texto: 'Luego, a tender. ' + (est.actual ? donde(est.actual) : '') };
     if (!plan) return { id: 'poner', titulo: 'Lavadora libre', texto: est.libres && est.libres.salon === Infinity && est.libres.carmen === Infinity ? 'Pero no queda sitio para tender.' : 'Sin previsión del tiempo: tiende donde veas mejor.' };
-    var p = plan.suele || plan, ya = ahora >= p.desde - 5 * 60000;
+    var p = plan, ya = ahora >= p.desde - 5 * 60000;
     return { id: 'poner', titulo: ya ? 'Pon una lavadora ya' : 'Pon una lavadora ' + diaDe(p.desde, ahora) + 'a las ' + hhmm2(p.desde),
       texto: 'Acaba a las ' + hhmm2(ya ? ahora + lavH : p.tender) + ' y ' + (plan.meter ? 'seca fuera hasta las ' + hhmm2(plan.meter) + '; luego, dentro' :
         plan.fuera ? 'seca fuera ' + cuandoSeca(horaNormal(p.seca), ahora) : 'seca dentro, con el calefactor' + (plan.motivo ? ' (' + plan.motivo + ')' : '')) + '.' +
-        (plan.suele ? ' Soléis ponerla a esa hora.' : '') + (plan.ahorro ? ' Esperar ahorra unos ' + plan.ahorro + ' kWh de calefactor.' : '') };
+        (plan.ahorro ? ' Esperar ahorra unos ' + plan.ahorro + ' kWh de calefactor.' : '') };
   }
 
   // Hábitos aprendidos (los calcula el servidor, habitos_): lo que no urge no se pide hasta una hora antes de cuando soléis
@@ -2269,18 +2263,12 @@
       var f = fueraAhora(ahora);
       if (hayQueMeter(f, ahora, dejoFuera(f))) return 'métela antes de las ' + hhmm(f.meter);
       if (est.seco && (est.seco[FUERA] || est.seco[DENTRO])) return 'seca: a destender';
-      var p = planLavadora(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, opColada()), q = p && (p.suele || p);
-      if (p) return ahora >= q.desde - 5 * 60000 ? 'ponla ya' : 'mejor ' + diaDe(q.desde, ahora) + hhmm(q.desde);
+      var p = planLavadora(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, opColada());
+      if (p) return ahora >= p.desde - 5 * 60000 ? 'ponla ya' : 'mejor ' + diaDe(p.desde, ahora) + hhmm(p.desde);
     } catch (e) {}
     return '';
   }
-  // Lo que dura y tarda la lavadora, y a qué hora soléis ponerla (si hay costumbre clara).
-  function opColada() {
-    var o = {}, c = (datos && datos.colada) || {}, h = datos && datos.habitos && datos.habitos[COLADA];
-    for (var k in c) o[k] = c[k];
-    if (h && h.claro && h.h < 24) o.suele = h.h;
-    return o;
-  }
+  function opColada() { return (datos && datos.colada) || {}; }   // lo que dura y tarda la lavadora
   function fueraAhora(ahora) { try { return ropaFuera(datos, clima, aire, ahora); } catch (e) { return null; } }
   function dejoFuera(f) { return !!f && guardado('dejofuera') === String(f.desde); }   // «La dejo fuera»: no insistir con esa ropa
 

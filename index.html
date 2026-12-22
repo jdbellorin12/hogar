@@ -34,6 +34,11 @@
   .aviso .barra { background:var(--aviso); } .aviso .hace { color:#a86f0c; }
   .mal .barra { background:var(--mal); } .mal .hace { color:var(--mal); }
   .muymal .barra { background:var(--muymal); } .muymal .hace { color:var(--muymal); }
+  #casa { padding:0 12px 4px; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  #casa svg { display:block; width:100%; max-width:330px; margin:0 auto; }
+  #casa p, .hoja .casag p { margin:4px 0 0; text-align:center; font-weight:600; color:var(--ok); }
+  .hoja .casag svg { display:block; width:100%; max-width:560px; margin:0 auto; }
+  .grupo { grid-column:1/-1; margin:4px 4px -4px; font-weight:600; font-size:.95em; }
   #rapidos { display:flex; gap:8px; flex-wrap:wrap; padding:4px 12px 8px; }
   .rapido { flex:1 1 150px; text-align:left; font-weight:600; }
   .rapido small { display:block; font-weight:400; color:var(--suave); font-size:.8em; }
@@ -170,6 +175,7 @@
 </header>
 <div id="carga" role="status" hidden></div>
 <section id="avisos"></section>
+<section id="casa" role="button" aria-label="La casa"></section>
 <section id="rapidos"></section>
 <section id="esperas"></section>
 <section id="tiempo"></section>
@@ -179,7 +185,7 @@
   <button id="bNfc">Atajos</button>
   <span style="flex:1"></span>
   <button id="bViaje" title="De viaje">✈️</button>
-  <button id="bProgreso" title="Tu progreso">⭐</button>
+  <button id="bProgreso" title="La casa">🏠</button>
   <button id="bYo" title="Cambiar quién soy">👤</button>
 </footer>
 
@@ -228,7 +234,7 @@
   // al pedir la lista a la vista (abrir, volver), la franja #carga. Si tarda, lo dice.
   var TARDA_MS = 6000, VIEJA_MS = 5 * 60000;
   var HACIENDO = { deshacer: 'Deshaciendo…', reanudar: 'Recuperando la tarea…', nueva: 'Añadiendo la tarea…', tendedero: 'Guardando el tendedero…',
-    progreso: 'Abriendo tu progreso…', estadisticas: 'Haciendo cuentas…', historial: 'Abriendo el historial…' };
+    progreso: 'Mirando tu racha…', estadisticas: 'Haciendo cuentas…', historial: 'Abriendo el historial…' };
   var ocupadas = 0, relojOcupado = null, refrescoVisible = false;
   function llamar(accion, extra) {
     if (accion === 'lista') return llamar0(accion, extra);
@@ -1106,7 +1112,114 @@
   }
 
   // ---------- pintar ----------
-  function color(r) { return r >= 2 ? 'muymal' : r >= 1 ? 'mal' : r >= 0.75 ? 'aviso' : 'ok'; }
+  // Tres colores y ningún plazo a la vista (Jesús, 22 dic 2026: «me parece complejo»; «da gusto abrir la app y ver todo verde»):
+  //   mal   🔴 Ahora: ya toca y no conviene dejarlo («imp» 1–3 del servidor: ropa mojada, calefactor, platos, cocina, basura…)
+  //   aviso 🟡 Cuando puedas: lo demás que ya toca. Nunca se pone rojo, por mucho que pase.
+  //   ok    🟢 aún no toca, ya está hecho o es opcional.
+  // Las periódicas tocan el día que les toca (r ≥ 1); las diarias, desde su hora (ventilar, desde la buena: r ≥ 0,75).
+  function yaToca(t) { return !t.hechaHoy && !t.opcional && (t.tipo === 'tras' || t.r >= (t.tipo === 'diaria' ? 0.75 : 1)); }
+  function estado(t) { return !yaToca(t) ? 'ok' : (t.imp || 4) <= 3 ? 'mal' : 'aviso'; }
+  var GRUPOS = { mal: '🔴 Ahora', aviso: '🟡 Cuando puedas', ok: '🟢 En orden' };
+  // ---------- la casa (22 dic 2026, Jesús) ----------
+  // Un corte de la casa en vez de la estrella: lo que ya toca (rojo o amarillo) deja su desorden en su cuarto y se va al
+  // hacerlo, lo haga quien lo haga. Es la misma en los dos móviles: las personales (🔒) no salen. La ropa tendida se ve
+  // colgada en la cuerda de la ventana del salón o en el tendedero plegable de Carmen mientras estén ocupados.
+  // «Lo que haya»: { lio: { id: 1 }, cajas: { cuarto: 1 }, cuerda, plegable, arena } → SVG.
+  var CUARTOS = [[/carmen/i, 'carmen'], [/principal|dormitorio/i, 'principal'], [/ba[ñn]o/i, 'bano'], [/cocina/i, 'cocina']];
+  var CON_DIBUJO = ['cama', 'silla', 'aspirar-bano', 'arena', 'platos', 'cocina', 'descargar', 'basura', 'sacar-ropa', 'poner-lavadora',
+                    'destender-salon', 'destender-carmen', 'calefactor-on', 'calefactor-off', 'ventilar', 'mesa', 'ramona'];
+  function dibujoDe(id) { return /^despejar-la-mesa/.test(id) ? 'mesa' : /ramona/.test(id) ? 'ramona' : id; }
+  function estadoCasa(d) {
+    var hay = d.estadoTendederos || {};   // 'sitio' o 'lleno': hay ropa colgada
+    var c = { lio: {}, cajas: {}, cuerda: !!hay.salon && hay.salon !== 'libre', plegable: !!hay.carmen && hay.carmen !== 'libre',
+              arena: (d.todas || []).some(function (t) { return t.id === 'arena'; }), n: 0 };
+    (d.tareas || []).forEach(function (t) {
+      if (t.mia || estado(t) === 'ok') return;
+      c.n++;
+      var x = dibujoDe(t.id);
+      if (CON_DIBUJO.indexOf(x) >= 0) { c.lio[x] = 1; return; }
+      var q = CUARTOS.filter(function (r) { return r[0].test(t.lugar || ''); })[0];
+      c.cajas[q ? q[1] : 'salon'] = 1;   // una tarea creada en la app: una caja por medio en su cuarto
+    });
+    return c;
+  }
+  function casaSVG(c) {
+    var s = [], L = c.lio;
+    function r(x, y, w, h, f, mas) { s.push('<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="' + f + '"' + (mas ? ' ' + mas : '') + '/>'); }
+    function p(d, f, mas) { s.push('<path d="' + d + '" fill="' + (f || 'none') + '"' + (mas ? ' ' + mas : '') + '/>'); }
+    function o(x, y, a, b, f, mas) { s.push('<ellipse cx="' + x + '" cy="' + y + '" rx="' + a + '" ry="' + b + '" fill="' + f + '"' + (mas ? ' ' + mas : '') + '/>'); }
+    function prenda(x, y, tipo, f) {   // colgada por arriba en (x, y)
+      if (tipo === 'camiseta') p('M' + x + ' ' + y + 'h4l2 2l2 -2h4l3 4l-3 2v10h-12v-10l-3 -2z', f);
+      else if (tipo === 'pantalon') p('M' + x + ' ' + y + 'h9v16h-3.5l-1 -10l-1 10h-3.5z', f);
+      else if (tipo === 'calcetin') p('M' + x + ' ' + y + 'h4v7l3 2v2h-7z', f);
+      else r(x, y, 13, 14, f);
+    }
+    function cesto(x, y) {   // ropa seca por guardar
+      p('M' + (x - 1) + ' ' + y + 'q2 -8 7 -6q6 -5 9 0q5 0 4 6z', '#7F77DD'); p('M' + (x + 6) + ' ' + y + 'q4 -7 9 0z', '#F0997B');
+      p('M' + x + ' ' + y + 'h17l-2 11h-13z', '#D8B277', 'stroke="#A8803F"');
+    }
+    function caja(x, y) { r(x, y - 11, 13, 11, '#C98F52'); p('M' + (x + 6.5) + ' ' + (y - 11) + 'v11', '', 'stroke="#8A5F32"'); }
+
+    r(0, 178, 380, 8, '#7FAE72'); p('M190 2L374 24H6Z', '#B5533C'); r(8, 24, 364, 156, '#8A6A52');
+    r(12, 28, 116, 70, '#DCE6F2'); r(132, 28, 116, 70, '#F6E3E8'); r(252, 28, 116, 70, '#D5EDE8');
+    r(12, 104, 196, 70, '#FBEBCB'); r(212, 104, 156, 70, '#EFE9DA');
+    r(12, 94, 116, 4, '#B98F68'); r(132, 94, 116, 4, '#B98F68'); r(252, 94, 116, 4, '#9CC4BC'); r(12, 170, 196, 4, '#C9A36B'); r(212, 170, 156, 4, '#B98F68');
+
+    // Hab. principal: cama y silla de la ropa
+    r(16, 58, 5, 36, '#7B5638'); r(20, 80, 58, 11, '#7B5638'); r(74, 88, 4, 6, '#7B5638'); r(22, 73, 55, 8, '#fff', 'rx="2"');
+    if (L.cama) { p('M34 86Q34 62 46 68Q54 56 62 66Q74 62 78 74Q84 82 80 94H70Q66 82 54 88Q44 92 34 86Z', '#3F69A6'); p('M46 78Q54 70 60 78M64 74Q72 70 76 82', '', 'stroke="#2C4E80" stroke-width="1.5"'); r(18, 60, 15, 8, '#fff', 'rx="3" stroke="#B9C6D8" transform="rotate(-24 25 64)"'); }
+    else { r(38, 71, 41, 14, '#5B86C4', 'rx="2"'); r(38, 71, 41, 4, '#86A9DC', 'rx="2"'); r(23, 68, 14, 7, '#fff', 'rx="3" stroke="#B9C6D8"'); }
+    r(96, 56, 4, 38, '#7B5638'); r(96, 77, 22, 4, '#7B5638'); r(114, 79, 4, 15, '#7B5638');
+    if (L.silla) { p('M92 58Q100 50 107 60L110 80L93 79Z', '#D4537E'); p('M101 68Q114 60 122 75L120 88L104 80Z', '#EF9F27'); p('M96 94Q101 85 110 89L114 94Z', '#1D9E75'); }
+    if (c.cajas.principal) caja(80, 94);
+
+    // Hab. de Carmen: cama y tendedero plegable (alas arriba, patas en tijera)
+    r(135, 62, 4, 32, '#7B5638'); r(138, 81, 36, 10, '#7B5638'); r(170, 88, 4, 6, '#7B5638'); r(139, 74, 34, 8, '#fff', 'rx="2"'); r(149, 72, 25, 13, '#C77B95', 'rx="2"'); r(140, 69, 10, 7, '#fff', 'rx="3" stroke="#E3C6CF"');
+    p('M196 58L226 94M222 58L192 94', '', 'stroke="#8E979B" stroke-width="2"'); p('M180 50L194 58H224L238 50', '', 'stroke="#6F797D" stroke-width="2.2" stroke-linejoin="round"'); p('M203 76H215', '', 'stroke="#8E979B" stroke-width="1.5"');
+    if (c.plegable) { prenda(181, 53, 'calcetin', '#D85A30'); prenda(194, 59, 'camiseta', '#378ADD'); prenda(211, 59, 'pantalon', '#534AB7'); prenda(226, 56, 'calcetin', '#1D9E75'); }
+    if (L['destender-carmen']) cesto(229, 83);
+    if (L['calefactor-on'] || L['calefactor-off']) { r(177, 82, 13, 11, '#fff', 'rx="2" stroke="#8E979B"'); p('M179 85h9M179 88h9M179 91h9', '', 'stroke="#E24B4A" stroke-width="1.5"'); p('M180 79q-2 -3 0 -5M184 79q-2 -3 0 -5M188 79q-2 -3 0 -5', '', 'stroke="#E24B4A"'); }
+    if (c.cajas.carmen) caja(152, 72);
+
+    // Baño: bañera, lavabo y, mientras exista la tarea, el arenero
+    p('M260 73H308Q308 92 295 92H273Q260 92 260 73Z', '#fff', 'stroke="#8FB8B0"'); r(257, 70, 54, 5, '#fff', 'rx="2.5" stroke="#8FB8B0"'); p('M265 70V56H273', '', 'stroke="#7C8B8A" stroke-width="2.5"');
+    r(322, 42, 18, 18, '#EAF6FA', 'rx="2" stroke="#8FB8B0"'); p('M320 68H342Q340 77 331 77Q322 77 320 68Z', '#fff', 'stroke="#8FB8B0"'); r(329, 77, 4, 17, '#fff', 'stroke="#8FB8B0"');
+    if (c.arena) { p('M343 85H366L364 94H345Z', '#6F8FA8'); r(345, 83, 19, 3, '#E8DCC0'); if (L.arena) { o(350, 82, 3, 2, '#7A5C3E'); o(357, 81.5, 3.5, 2.2, '#7A5C3E'); p('M340 93h2M337 91h2M341 89h1.5', '', 'stroke="#C9B58A" stroke-width="2"'); p('M350 77q-2 -3 0 -6M358 76q-2 -3 0 -6', '', 'stroke="#9AA878"'); } }
+    if (L['aspirar-bano']) { [[316, 91, 4], [309, 92.5, 2.5], [338, 91.5, 3], [285, 93, 2.5]].forEach(function (q) { o(q[0], q[1], q[2] * 1.3, q[2] * 0.8, '#8D9690'); }); p('M312 88q3 -4 6 0M334 89q3 -3 5 0', '', 'stroke="#8D9690"'); }
+    if (c.cajas.bano) caja(292, 94);
+
+    // Cocina: encimera, fregadero, fuegos, lavavajillas, lavadora y cubo
+    r(16, 141, 80, 29, '#C98F52'); r(14, 138, 84, 4, '#EFE8DC'); r(36, 139, 18, 3, '#8A9296'); p('M42 138V129H48V132', '', 'stroke="#7C8488" stroke-width="2"'); p('M38 144V168', '', 'stroke="#A8743E"'); r(60, 137, 14, 2, '#444'); r(16, 107, 34, 12, '#C98F52'); p('M33 107v12', '', 'stroke="#A8743E"');
+    if (L.descargar) { r(74, 143, 22, 27, '#4F5A5E'); r(74, 166, 34, 4, '#E8ECEE', 'stroke="#9AA5A9"'); [78, 82, 86, 90].forEach(function (x) { o(x, 157, 1.6, 6, '#fff', 'stroke="#B9C2C5" stroke-width=".6"'); }); p('M80 146l1 2l2 1l-2 1l-1 2l-1 -2l-2 -1l2 -1zM90 145l1 2l2 1l-2 1l-1 2l-1 -2l-2 -1l2 -1z', '#fff'); }
+    else { r(74, 143, 22, 27, '#E8ECEE', 'stroke="#9AA5A9"'); r(77, 146, 16, 2, '#9AA5A9'); }
+    if (L.platos) { [136, 132.5, 129, 125.5].forEach(function (y, i) { o(25 + (i % 2), y, 9, 2.4, '#fff', 'stroke="#A9A9A9"'); }); p('M22 124l6 -3', '', 'stroke="#8E979B" stroke-width="1.5"'); }
+    if (L.cocina) { r(61, 128, 13, 9, '#D85A30', 'rx="1.5"'); p('M74 130h7', '', 'stroke="#712B13" stroke-width="2.5"'); p('M59 138q1 5 3 6q2 -1 2 -6zM70 138q0 8 2 9q2 -1 2 -9z', '#D85A30'); o(88, 137, 4, 1.4, '#A8743E'); o(56, 168, 4, 1.5, '#D85A30'); o(66, 169, 2, 1, '#D85A30'); }
+    r(110, 140, 28, 30, '#fff', 'rx="2" stroke="#9AA5A9"'); p('M113 144h8', '', 'stroke="#9AA5A9" stroke-width="2"'); o(132, 144, 1.5, 1.5, '#9AA5A9'); o(124, 157, 9, 9, '#9DB9D6', 'stroke="#5F7D9C" stroke-width="2"');
+    if (L['sacar-ropa']) { p('M116 158q3 -7 8 -4q6 -3 9 4q-1 7 -9 7q-7 0 -8 -7z', '#7F77DD'); p('M121 163q-4 0 -5 7h18q-1 -8 -7 -8z', '#F0997B'); p('M108 158q-3 5 0 6.5q3 -1.5 0 -6.5M141 154q-3 5 0 6.5q3 -1.5 0 -6.5M106 166q-2 3 0 4q2 -1 0 -4', '#378ADD'); }
+    if (L['poner-lavadora']) { p('M142 158q2 -10 8 -7q5 -7 9 0q6 0 4 7z', '#D4537E'); p('M146 158q4 -8 9 0z', '#EF9F27'); p('M143 158h19l-2 12h-15z', '#fff', 'stroke="#A8803F"'); p('M147 161v7M152 161v7M157 161v7', '', 'stroke="#A8803F"'); }
+    p('M171 148H187L185 170H173Z', '#6E7B7F'); r(169, 145, 20, 4, '#566164', 'rx="2"');
+    if (L.basura) { p('M171 146Q169 132 179 134Q190 132 187 146Z', '#33383A'); p('M188 170Q185 154 194 155Q203 154 200 170Z', '#33383A'); p('M192 155l2 -5l2 5', '#33383A'); r(164, 166, 6, 4, '#EF9F27'); }
+    if (c.cajas.cocina) caja(194, 170);
+
+    // Salón: la ventana con la cuerda de fuera, sofá, mesa y Ramona
+    r(222, 109, 66, 38, '#BFE0F2'); p('M222 147v-7q10 -6 20 -1q12 -7 24 0q12 -5 22 1v7z', '#A9CF9B'); o(279, 116, 4, 4, '#F7D56B');
+    p('M222 117Q255 121 288 117', '', 'stroke="#5E5E5E"');
+    if (c.cuerda) { prenda(228, 119, 'camiseta', '#D85A30'); prenda(245, 120, 'toalla', '#fff'); prenda(262, 120, 'pantalon', '#185FA5'); prenda(275, 119, 'calcetin', '#7F77DD'); }
+    p('M222 109H288V147H222ZM255 109V147', '', 'stroke="#fff" stroke-width="3"'); p('M220 107H290V149H220Z', '', 'stroke="#A98B6D" stroke-width="1.5"');
+    r(238, 152, 50, 14, '#7A9B6B', 'rx="4"'); r(234, 156, 8, 14, '#678757', 'rx="3"'); r(284, 156, 8, 14, '#678757', 'rx="3"');
+    if (L['destender-salon']) cesto(215, 159);
+    if (L.ventilar) p('M294 118q5 -5 10 0t10 0t10 0M300 126q5 -5 10 0t10 0t10 0M294 134q5 -5 10 0t10 0', '', 'stroke="#9C9484" stroke-width="2" stroke-linecap="round"');
+    r(302, 151, 42, 4, '#7B5638'); r(305, 155, 3, 15, '#7B5638'); r(338, 155, 3, 15, '#7B5638');
+    if (L.mesa) { r(303, 143, 13, 8, '#C98F52'); p('M309.5 143v8', '', 'stroke="#8A5F32"'); p('M319 151v-8h6v8z', '#378ADD'); p('M327 151h15l-3 -6l-10 2z', '#fff', 'stroke="#A9A9A9"'); p('M311 143l3 -7l3 7z', '#D4537E'); }
+    else { p('M320 151l-1 -5h8l-1 5z', '#fff', 'stroke="#A9A9A9"'); }
+    p('M349 160h13l-2 10h-9z', '#C8703F');
+    if (L.ramona) p('M355 160q-1 -12 -7 -13q-5 1 -5 9M356 160q1 -13 6 -13q5 2 5 10', '', 'stroke="#A79A4B" stroke-width="2.5" stroke-linecap="round"');
+    else { p('M355 160V140', '', 'stroke="#3B6D11" stroke-width="2"'); p('M355 152q-11 -1 -11 -10q10 0 11 10M356 149q1 -11 11 -11q0 10 -11 11M355 142q-6 -5 -2 -12q6 5 2 12', '#639922'); }
+    if (c.cajas.salon) caja(292, 170);
+
+    var txt = c.n ? 'La casa, con ' + c.n + (c.n === 1 ? ' cosa por hacer' : ' cosas por hacer') : 'La casa, toda en orden';
+    return '<svg viewBox="0 0 380 186" role="img" aria-label="' + txt + '">' + s.join('') + '</svg>';
+  }
 
   function hace(ms) {
     var min = Math.floor(ms / 60000);
@@ -1144,12 +1257,10 @@
   function fmtNum(x) { return String(Math.round(x * 10) / 10).replace('.', ','); }   // 3.5 → «3,5» (a medias entre los dos)
   function fmtMin(n) { return n < 60 ? fmtNum(n) + "'" : Math.floor(n / 60) + ' h' + (n % 60 ? ' ' + fmtNum(n % 60) + "'" : ''); }
   function fmtTareas(n) { return fmtNum(n) + (n === 1 ? ' tarea' : ' tareas'); }
-  function toca(t) { return t.tipo === 'diaria' ? !t.hechaHoy : t.tipo === 'tras' ? true : t.r >= 0.75; }
+  function toca(t) { return !!t.opcional || yaToca(t); }
 
-  // Lo más urgente, primero (Jesús, 22 dic 2026). Arriba, lo que ya toca hacer (lo que se despierta: ropa, platos…) o va
-  // tarde (en rojo), por importancia («imp», la manda el servidor: 1 ropa mojada … 5 cama, silla, mesa) y, a igualdad, lo
-  // más pasado. Debajo, lo que aún no va tarde, como siempre.
-  function yaToca(t) { return !t.hechaHoy && !t.opcional && (t.tipo === 'tras' || t.r >= 1); }
+  // Lo más urgente, primero (Jesús, 22 dic 2026). Arriba, lo que ya toca, por importancia («imp», la manda el servidor:
+  // 1 ropa mojada … 5 cama, silla, mesa) y, a igualdad, lo más pasado. Debajo, lo que está en orden.
   function porUrgencia(a, b) {
     var ua = yaToca(a), ub = yaToca(b);
     if (ua !== ub) return ua ? -1 : 1;
@@ -1170,9 +1281,9 @@
     var yo = cfg.quien === 'panel' ? 'Panel' : cfg.quien || '—';
     $('info').textContent = yo + ' · ' + (guardando > 0 ? '💾 guardando…' : hhmm(Date.now() + desfase) + (ultimoError ? ' · ⚠️ ' + ultimoError : ''));
   }
+  var casa = null;   // lo último dibujado (para verla en grande)
   function pintar() {
     document.body.className = cfg.quien === 'panel' ? 'panel' : '';
-    $('bProgreso').hidden = cfg.quien === 'panel';
     pintarInfo();
     if (!datos) return;
     var ahora = Date.now() + desfase;
@@ -1215,6 +1326,9 @@
       try { x = ajustarLavadora(x, clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, datos.colada); } catch (e) {}
       return x;
     }).sort(porUrgencia);
+    // La casa, con lo mismo que se ve en la lista. De viaje, tal cual quedó: sin nada por medio.
+    casa = estadoCasa({ tareas: lista, todas: datos.todas, estadoTendederos: datos.estadoTendederos });
+    $('casa').innerHTML = casaSVG(casa) + (!lista.some(function (t) { return estado(t) !== 'ok'; }) ? '<p>💚 Todo en orden</p>' : '');
     var pendiente = lista.filter(function (t) { return toca(t) && !t.opcional; }).reduce(function (s, t) { return s + (t.minMax || 0); }, 0);
     var html = '<span>Pendiente: <b>' + fmtMin(pendiente) + '</b> · ¿Cuánto tiempo tienes?</span>' +
       TIEMPOS.map(function (m) { return '<button class="chip' + (filtroMin === m ? ' on' : '') + '" data-min="' + m + '">' + fmtMin(m) + '</button>'; }).join('');
@@ -1226,8 +1340,10 @@
     }
     $('tiempo').innerHTML = html;
     if (!lista.length) { $('lista').innerHTML = '<div class="vacio">Nada pendiente. 🎉</div>'; return; }
+    var grupo = '';
     $('lista').innerHTML = lista.map(function (t) {
-      var det = [], txt;
+      var det = [], txt, est3 = estado(t), titulo = est3 === grupo ? '' : '<div class="grupo">' + GRUPOS[est3] + '</div>';
+      grupo = est3;
       if (t.tipo === 'tras') { txt = hace(ahora - t.ref); det.push('toca desde ' + cuando(t.ref)); }
       else if (t.tipo === 'diaria') {
         txt = t.hechaHoy ? (new Date(t.ultima).toDateString() === new Date(ahora).toDateString() ? '✓ hoy' : '✓') : 'hoy';
@@ -1243,7 +1359,7 @@
         det.push('<b>✋ ' + esc(t.medias.join(' y ')) + ' ya' + (faltan.length ? ' · falta ' + esc(faltan.join(' y ')) : '') + '</b>');
       }
       var dur = t.min ? '<span class="dur">⏱ ' + esc(String(t.min)) + "'</span>" : '';
-      return '<div class="t ' + color(t.r) + '" data-id="' + esc(t.id) + '"><div class="barra"></div>' +
+      return titulo + '<div class="t ' + est3 + '" data-id="' + esc(t.id) + '"><div class="barra"></div>' +
         '<div class="cuerpo"><div class="nombre">' + (t.mia ? '<span title="Solo tuya">🔒</span> ' : '') + esc(t.nombre) + dur + '</div><div class="det">' + det.join(' · ') + '</div>' +
         (t.clima ? '<div class="det clima">' + esc(t.clima) + '</div>' : '') + '</div>' +
         '<div class="hace">' + txt + '</div></div>';
@@ -1811,7 +1927,7 @@
     var filas = tareasCocina().map(function (d) {
       var t = buscarEn(datos.tareas, d.id), e = buscarEn(datos.esperas, d.id), orden, txt;
       if (t && t.opcional) { orden = 5; txt = '⚪ ' + esc(d.nombre) + ' · si hay'; }
-      else if (t && toca(t)) { orden = 0 - (t.r || 0); txt = (t.r >= 1 ? '🔴' : t.r >= 0.75 ? '🟠' : '🟢') + ' <b>' + esc(d.nombre) + '</b>' + (t.minMax ? ' · ' + fmtMin(t.minMax) : ''); }
+      else if (t && toca(t)) { orden = 0 - (t.r || 0); txt = (estado(t) === 'mal' ? '🔴' : '🟡') + ' <b>' + esc(d.nombre) + '</b>' + (t.minMax ? ' · ' + fmtMin(t.minMax) : ''); }
       else if (e) { orden = 10; txt = '⏳ ' + esc(d.nombre) + ' · ' + cuandoVuelve(e.hasta); }
       else { orden = 20; txt = '✓ ' + esc(d.nombre) + (d.ultima ? ' · ' + cuando(d.ultima) : ''); }
       return { orden: orden, html: '<div class="colada fila-t" data-t="' + esc(d.id) + '">' + txt + '</div>' };
@@ -1877,7 +1993,7 @@
     var max = Math.max.apply(null, p.porDia.concat([1]));
     var hoyI = (new Date(p.ahora).getDay() + 6) % 7;
     var tareas = fmtTareas;
-    var html = '<h2>⭐ Tu progreso</h2><p>' + esc(p.persona) + '</p><div class="scroll">' +
+    var html = '<h2>🔥 Tu racha</h2><p>' + esc(p.persona) + '</p><div class="scroll">' +
       '<div class="cifras">' +
       '<div class="cifra"><b>' + fmtMin(p.hoy.min) + '</b><small>hoy · ' + tareas(p.hoy.n) + '</small></div>' +
       '<div class="cifra"><b>' + fmtMin(p.semana.min) + '</b><small>esta semana · ' + tareas(p.semana.n) + '</small></div>' +
@@ -1891,7 +2007,7 @@
         return '<div class="insignia' + (x.tiene ? '' : ' no') + '"><span class="ic">' + x.icono + '</span><span>' + esc(x.nombre) +
           (x.tiene ? '' : '<small>' + esc(x.como) + '</small>') + '</span></div>';
       }).join('') + '</div>' +
-      '<p>«Sin atrasos»: días que acaban sin nada en rojo. Los botones rápidos no cuentan.</p></div>' +
+      '<p>«Sin atrasos»: días que acaban sin nada urgente pendiente. Los botones rápidos no cuentan.</p></div>' +
       '<div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>';
     abrir(html);
     $('hoja').onclick = function (ev) { var b = ev.target.closest('button'); if (b && b.hasAttribute('data-cerrar')) cerrar(); };
@@ -1899,18 +2015,30 @@
   function abrirProgreso() {
     var nada = '<div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>';
     var sinPersona = function () {
-      abrir('<h2>⭐ Tu progreso</h2><p>Este aparato no es de nadie (panel). Con 👤 elige quién eres para ver tu progreso.</p>' + nada);
+      abrir('<h2>🔥 Tu racha</h2><p>Este aparato no es de nadie (panel). Con 👤 elige quién eres para verla.</p>' + nada);
       $('hoja').onclick = function (ev) { var b = ev.target.closest('button'); if (b) cerrar(); };
     };
     if (PERSONAS.indexOf(cfg.quien) < 0) return sinPersona();
-    abrir('<h2>⭐ Tu progreso</h2><p>Cargando…</p>' + nada);
+    abrir('<h2>🔥 Tu racha</h2><p>Cargando…</p>' + nada);
     $('hoja').onclick = function (ev) { var b = ev.target.closest('button'); if (b) cerrar(); };
     llamar('progreso', cfg.firma ? { firma: cfg.firma } : {}).then(pintarProgreso).catch(function (e) {
       if (/Sin persona/.test((e && e.message) || '')) return sinPersona();
       cerrar(); fallo(e);
     });
   }
-  $('bProgreso').onclick = abrirProgreso;
+  // La casa en grande, con lo que falta; la racha, desde aquí (antes, el botón ⭐).
+  function abrirCasa() {
+    if (!casa) return;
+    abrir('<h2>🏠 La casa</h2><div class="casag">' + casaSVG(casa) + '<p>' + (casa.n ? '' : '💚 Todo en orden') + '</p></div>' +
+      '<p>' + (casa.n ? 'Queda' + (casa.n === 1 ? ' 1 cosa' : 'n ' + casa.n + ' cosas') + ' por hacer. ' : '') + 'Cada tarea hecha ordena su rincón, la haga quien la haga.</p>' +
+      '<div class="fila">' + (cfg.quien === 'panel' ? '' : '<button class="grande" data-racha>🔥 Tu racha</button>') + '<button class="grande" data-cerrar>Cerrar</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-racha')) abrirProgreso(); else cerrar();
+    };
+  }
+  $('bProgreso').onclick = $('casa').onclick = abrirCasa;
   $('bViaje').onclick = abrirViaje;
   $('avisos').addEventListener('click', function (ev) { if (ev.target.closest('[data-viaje]')) abrirViaje(); });
 

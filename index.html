@@ -123,6 +123,8 @@
   .scroll { max-height:60vh; overflow:auto; }
   footer button { flex:1 1 0; min-width:0; height:56px; padding:0; border:0; background:none; font-size:.8rem; font-weight:500; white-space:nowrap;
                   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; }
+  footer button[hidden] { display:none; }
+  footer img { width:32px; height:32px; margin:-5px 0 -4px; border-radius:50%; }
   footer svg { width:23px; height:23px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
   .rapido { border:0; border-radius:4px; box-shadow:var(--sombra); }
   /* Estadísticas e historial */
@@ -230,6 +232,12 @@
   label.solo { display:flex; align-items:center; gap:8px; color:var(--tinta); font-size:1em; margin:14px 0 4px; }
   label.solo input { width:22px; height:22px; margin:0; flex:none; }
   label.solo small { color:var(--suave); }
+  /* JuLIÁn y TOR-P: colores del chat común, con el papel de la app */
+  .hoja.jl { --jl-fondo:var(--fondo); --jl-tarjeta:var(--tarjeta); --jl-campo:var(--campo); --jl-linea:var(--linea); --jl-texto:var(--tinta); --jl-suave:var(--suave);
+             --jl-mio:var(--tinta); --jl-mio-t:var(--sobre); --jl-ac:var(--tinta); --jl-ac-t:var(--sobre); --jl-bien:var(--okT); --jl-mal:var(--malT); --jl-radio:6px;
+             height:92vh; padding-bottom:0; }
+  .hoja.jl .jl-hilo { overflow-y:auto; }
+  .hoja.jl .jl-pie { padding-bottom:calc(10px + env(safe-area-inset-bottom)); }
 </style>
 </head>
 <body>
@@ -249,6 +257,7 @@
 <footer>
   <button id="bNueva" title="Tarea nueva"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Tarea</button>
   <button id="bNfc" title="Atajos"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5 14h6l-1 7l8 -11h-6z"/></svg>Atajos</button>
+  <button id="bJulian" title="JuLIÁn" hidden><img alt="" data-src="julian.webp">JuLIÁn</button>
   <button id="bViaje" title="De viaje"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 14l18 -9l-6 15l-4 -6z"/></svg>Viaje</button>
   <button id="bProgreso" title="La casa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8 -7l8 7v9h-16z"/></svg>Casa</button>
   <button id="bYo" title="Cambiar quién soy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0 -8a4 4 0 0 0 0 8zM4 21q1 -7 8 -7t8 7"/></svg>Yo</button>
@@ -1788,6 +1797,7 @@
     return v;
   }
   function pintarInfo() {
+    botonJulian();
     var v = vestir(), fuera = (v.temp === null ? '' : ' · ' + v.temp + '°') + (v.tiempo ? ' ' + v.tiempo : '');
     var yo = cfg.quien === 'panel' ? 'Panel' : cfg.quien || '—';
     $('info').textContent = yo + ' · ' + (guardando > 0 ? '💾 guardando…' : hhmm(Date.now() + desfase) + (ultimoError ? ' · ⚠️ ' + ultimoError : fuera));
@@ -1886,7 +1896,7 @@
     if (fichaId) { uso('cancelar', fichaId); fichaId = null; }
     $('velo').hidden = true; $('hoja').innerHTML = ''; pase = '';
   }
-  $('velo').addEventListener('click', function (ev) { if (ev.target === $('velo') && cfg.clave && cfg.quien) cerrar(); });
+  $('velo').addEventListener('click', function (ev) { if (ev.target === $('velo') && cfg.clave && cfg.quien) { if ($('hoja').classList.contains('jl')) cerrarJulian(); else cerrar(); } });
 
   function tarea(id) {
     if (!datos) return null;
@@ -2758,6 +2768,87 @@
   }
 
   $('bYo').onclick = function () { alta('Cambiar de usuario'); };
+
+  // ---------- JuLIÁn y TOR-P (22 dic 2026, Jesús) ----------
+  // El chat común (julian-chat.js, que se baja al tocar el botón: no retrasa el arranque) con los datos de Hogar. Contesta el PC de Jesús: Hogar le manda lo que hay en
+  // pantalla y él propone; nada cambia hasta que se toca «Hacerlo», y entonces va por las mismas acciones de siempre (Code.gs).
+  // TOR-P solo trabaja para Jesús. A Carmen le sale el botón cuando su móvil esté conectado.
+  var charla = null, remota = null;
+  function botonJulian() {
+    var b = $('bJulian'), img = b.firstElementChild, conectado = false;
+    try { conectado = !!localStorage.getItem('julian.llave.hogar'); } catch (e) {}
+    b.hidden = enGAS || !(cfg.quien === 'Jesús' || (cfg.quien === 'Carmen' && conectado));
+    if (!b.hidden && !img.src) img.src = img.getAttribute('data-src');
+  }
+  function traerJulian() {
+    if (window.JulianChat) { remota = remota || JulianChat.remoto('hogar'); return Promise.resolve(); }
+    return new Promise(function (ok, ko) {
+      var s = document.createElement('script');
+      s.src = 'julian-chat.js'; s.onload = ok; s.onerror = function () { s.remove(); ko(new Error('Sin conexión: no puedo abrir a JuLIÁn')); };
+      document.head.appendChild(s);
+    }).then(function () { remota = JulianChat.remoto('hogar'); });
+  }
+  function contextoJulian() {
+    var ahora = Date.now() + desfase, fecha = function (t) { return t ? new Date(t).toLocaleString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null; };
+    function corta(t) {
+      return { id: t.id, nombre: t.nombre, lugar: t.lugar || undefined, tipo: t.tipo, cada_dias: t.cada || undefined, min: t.min || undefined, ultima: fecha(t.ultima), quien: t.quien || undefined,
+               solo_mia: t.mia || undefined, hecha_hoy: t.hechaHoy || undefined, vuelve: fecha(t.hasta) || undefined, veces_pospuesta: t.pos || undefined };
+    }
+    if (!datos) return { ahora: fecha(ahora), aviso: 'La lista aún no ha cargado' };
+    return { ahora: fecha(ahora), pendientes: datos.tareas.filter(toca).sort(porUrgencia).map(corta), al_dia: datos.tareas.filter(function (t) { return !toca(t); }).map(corta),
+             en_espera: (datos.esperas || []).map(corta), botones_rapidos: (datos.eventos || []).map(corta), todas: (datos.todas || []).map(corta),
+             tendederos: datos.estadoTendederos, de_viaje: datos.viaje ? 'los dos' : (datos.viajeros || []).map(function (v) { return v.quien; }).join(', ') || undefined };
+  }
+  // Lo que puede hacer. describir devuelve null si la propuesta no es válida: ni se enseña.
+  var MIN_OK = /^\d{1,3}(-\d{1,3})?$/, ESTADOS_TEND = { libre: 'libre', sitio: 'queda sitio', lleno: 'lleno' };
+  function describirJulian(a) {
+    var t = a.id ? tarea(a.id) : null, cada = Math.round(Number(a.cada));
+    if (a.tipo === 'hecha') return t && { titulo: 'Marcar «' + t.nombre + '» como hecha', detalle: t.pregunta ? 'Se abre su ficha con la pregunta de siempre' : '' };
+    if (a.tipo === 'posponer') return t && (t.pos || 0) < POSP_MAX && Date.parse(a.hasta) > Date.now() + desfase + 5 * 60000 ? { titulo: 'Posponer «' + t.nombre + '»', detalle: 'Vuelve ' + cuandoVuelve(Date.parse(a.hasta)) } : null;
+    if (a.tipo === 'reanudar') return t && t.pospuesta ? { titulo: 'Que vuelva ya «' + t.nombre + '»' } : null;
+    if (a.tipo === 'nueva') return a.nombre && cada >= 1 && cada <= 365 && (!a.min || MIN_OK.test(a.min)) ?
+      { titulo: 'Tarea nueva: ' + a.nombre, detalle: ['cada ' + cada + (cada === 1 ? ' día' : ' días'), a.lugar, a.min && a.min + ' min', a.solo && 'solo tuya'].filter(Boolean).join(' · ') } : null;
+    if (a.tipo === 'editar') {
+      if (!t || (a.cada && !(t.tipo === 'cada' && cada >= 1 && cada <= 365)) || (a.min && (t.tipo === 'evento' || !MIN_OK.test(a.min)))) return null;
+      var c = [a.nombre && 'se llama «' + a.nombre + '»', a.cada && 'cada ' + cada + (cada === 1 ? ' día' : ' días'), a.lugar && 'en ' + a.lugar, a.min && a.min + ' min'].filter(Boolean);
+      return c.length ? { titulo: 'Cambiar «' + t.nombre + '»', detalle: c.join(' · ') } : null;
+    }
+    if (a.tipo === 'tendedero') return (a.sitio === 'salon' || a.sitio === 'carmen') && ESTADOS_TEND[a.estado] ? { titulo: 'Tendedero ' + (a.sitio === 'salon' ? 'del salón' : 'de Carmen') + ': ' + ESTADOS_TEND[a.estado] } : null;
+    if (a.tipo === 'viaje') return a.estado === 'ida' || a.estado === 'vuelta' ? { titulo: a.estado === 'ida' ? 'Empezar un viaje' : 'Ya en casa', detalle: PERSONAS.indexOf(a.viajero) >= 0 ? a.viajero : 'Los dos' } : null;
+    return null;
+  }
+  function aplicarJulian(a) {
+    if (!describirJulian(a)) return Promise.reject(new Error('Eso ha cambiado desde que lo propuse. Pídemelo otra vez.'));
+    var yo = cfg.quien, t = a.id ? tarea(a.id) : null, p = {};
+    function pedir(accion, extra, dicho) { return llamar(accion, extra).then(function (r) { recibir(r); return dicho; }); }
+    if (a.tipo === 'hecha') {
+      if (t.pregunta) { setTimeout(function () { cerrarJulian(); preguntarHecha(a.id); }, 350); return Promise.resolve('Contesta en su ficha'); }
+      return pedir('hecha', { id: a.id, quien: yo, nota: '' }, 'Hecha');
+    }
+    if (a.tipo === 'posponer') return pedir('posponer', { id: a.id, quien: yo, hasta: Date.parse(a.hasta) }, 'Pospuesta');
+    if (a.tipo === 'reanudar') return pedir('reanudar', { id: a.id }, 'Otra vez pendiente');
+    if (a.tipo === 'nueva') return pedir('nueva', { nombre: String(a.nombre).slice(0, 60), cada: Math.round(Number(a.cada)), lugar: a.lugar || '', min: a.min || '', solo: a.solo ? '1' : '' }, 'Añadida');
+    if (a.tipo === 'editar') { p.id = a.id; ['nombre', 'cada', 'lugar', 'min'].forEach(function (k) { if (a[k]) p[k] = a[k]; }); return pedir('editar', p, 'Cambiada'); }
+    if (a.tipo === 'tendedero') return pedir('tendedero', { sitio: a.sitio, estado: a.estado, quien: yo }, 'Apuntado');
+    p.estado = a.estado; if (PERSONAS.indexOf(a.viajero) >= 0) p.viajero = a.viajero;
+    return pedir('viaje', p, a.estado === 'ida' ? 'Buen viaje' : 'Bienvenidos');
+  }
+  function cerrarJulian() {
+    if (charla) charla.cerrar();
+    charla = null; $('hoja').classList.remove('jl'); cerrar(); botonJulian();
+  }
+  function abrirJulian() {
+    abrir(''); $('hoja').onclick = null;
+    if (!remota.lista()) { JulianChat.conectar($('hoja'), remota, abrirJulian, cerrarJulian); return; }
+    if (charla) charla.cerrar();
+    charla = JulianChat.montar($('hoja'), {
+      app: 'hogar', persona: cfg.quien, torp: cfg.quien === 'Jesús', cerrar: cerrarJulian,
+      saludo: '¿Qué hacemos con la casa? Pregúntame qué toca o pídeme que cambie algo.',
+      ejemplos: ['Tengo 20 minutos, ¿por dónde empiezo?', 'Ya he fregado los platos y he bajado la basura', 'Pasa la aspiradora a mañana por la tarde'],
+      enviar: remota.enviar, contexto: contextoJulian, describir: describirJulian, aplicar: aplicarJulian
+    });
+  }
+  $('bJulian').onclick = function () { traerJulian().then(abrirJulian).catch(fallo); };
 
   // ---------- tu progreso (8 dic 2026) ----------
   // Cada uno ve SOLO lo suyo, sin comparar: el servidor devuelve solo lo del aparato que pregunta (su firma si la

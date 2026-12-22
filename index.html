@@ -176,12 +176,14 @@
   .tiempo .di { width:92px; min-height:0; padding:10px 4px; border:0; border-radius:4px; background:var(--hueco); box-shadow:none; color:var(--tinta); font-weight:400; }
   .tiempo .di[aria-expanded=true] { box-shadow:inset 0 0 0 2px var(--tinta); }
   .tiempo .di small { color:var(--suave); font-size:.86em; }
-  .tiempo .di .sec1 { margin-top:4px; font-weight:700; font-size:1.25em; }
+  .tiempo .punt { display:inline-block; min-width:1.75em; padding:.12em .3em; border-radius:4px; font-weight:700; color:#26323a; background:#e9a71c; }
+  .tiempo .n0 { background:#c93b25; color:#fff; } .tiempo .n2 { background:#b5c93f; } .tiempo .n3 { background:#2f8a4c; color:#fff; }
+  .tiempo .di > .punt { font-size:1.55em; margin:2px 0; }
   .tiempo .ho { width:54px; }
   .tiempo .ho small { color:var(--suave); }
   .tiempo svg { width:38px; height:30px; display:block; }
   .tiempo b { font-weight:600; }
-  .tiempo .si { color:var(--okT); } .tiempo .no { color:var(--avisoT); }
+  .tiempo .no { white-space:nowrap; font-size:.92em; color:var(--avisoT); font-weight:600; }
   .tiempo p { margin:4px 0 8px; font-size:.85em; color:var(--suave); }
   .frase { background:var(--tarjeta); border-radius:4px; box-shadow:var(--sombra); padding:14px 16px; }
   .frase h3 { margin:0; font-size:1.45em; line-height:1.2; font-weight:700; }
@@ -780,23 +782,32 @@
     });
     return hecho;
   }
+  // Nota para secar fuera, de 0 a 10 (Jesús, 22 dic 2026: «10 es un día de 40 grados en verano, y 0 es una DANA histórica»).
+  // Sale de lo que seca de media una hora de ese rato (temperatura, humedad, sol y viento), con la raíz para que el invierno no
+  // sea todo ceros. En Ávila 2015–2025 (de día y sin lluvia, lo normal del mes): dic 3, mar 5, may 6, jul 8; las olas de calor, 10.
+  // Lloviendo, 2 como mucho; desde 1 mm, 1; desde 10 mm, 0. Con rachas de no tender (RACHA_FUERA), 2 como mucho. Sin llover, mínimo 1.
+  var NOTA_RITMO_10 = 0.55;
+  function notaSecar(ritmo, mm, racha) {
+    var n = Math.max(1, Math.min(10, Math.round(10 * Math.sqrt(Math.max(0, ritmo) / NOTA_RITMO_10))));
+    if (racha > RACHA_FUERA) n = Math.min(n, 2);
+    return mm >= 10 ? 0 : mm >= 1 ? Math.min(n, 1) : mm >= 0.1 ? Math.min(n, 2) : n;
+  }
   // El tiempo por ratos (Jesús, 22 dic 2026: «ver la previsión y juzgar nosotros mismos», sobre todo si dejarla fuera de noche):
-  // día 8–21 y noche 21–8. Sol en horas; humedad y viento, la media; seca: qué parte de la colada se seca fuera en
-  // ese rato (null si llueve). aj: el ajuste de «fuera». El rato en curso, desde ahora. → [{ dia, nombre, desde, hasta, sol, hr,
-  // viento, racha, min, max, prob, llueve, seca, horas: [lo mismo, hora a hora] }]
-  function tramosTiempo(h, ahora, aj) {
+  // día 8–21 y noche 21–8. Sol en horas; humedad y viento, la media; nota: notaSecar.
+  // El rato en curso, desde ahora. → [{ dia, nombre, desde, hasta, sol, hr,
+  // viento, racha, min, max, prob, nube, llueve, nota, horas: [lo mismo, hora a hora] }]
+  function tramosTiempo(h, ahora) {
     if (!h || !h.time || !h.relative_humidity_2m) return [];
-    aj = aj > 0 ? aj : 1;
     function junta(hs, desde, hasta) {
-      var o = { desde: desde, hasta: hasta, sol: 0, hr: 0, viento: 0, racha: 0, min: Infinity, max: -Infinity, prob: 0, nube: 0, llueve: false, seca: 0 }, n = 0;
+      var o = { desde: desde, hasta: hasta, sol: 0, hr: 0, viento: 0, racha: 0, min: Infinity, max: -Infinity, prob: 0, nube: 0, llueve: false }, n = 0, mm = 0, ritmo = 0;
       hs.forEach(function (x) {
         var p = (Math.min(hasta, x.t + HORA_MS) - Math.max(desde, x.t)) / HORA_MS;
-        n += p; o.sol += x.sol / 60 * p; o.hr += x.hr * p; o.viento += x.viento * p; o.nube += x.nube * p; o.seca += ritmoFuera(x) / aj * p;
+        n += p; o.sol += x.sol / 60 * p; o.hr += x.hr * p; o.viento += x.viento * p; o.nube += x.nube * p; ritmo += ritmoFuera(x) * p; mm += x.mm * p;
         o.racha = Math.max(o.racha, x.racha); o.min = Math.min(o.min, x.temp); o.max = Math.max(o.max, x.temp); o.prob = Math.max(o.prob, x.prob);
         if (x.mm >= 0.1) o.llueve = true;
       });
       o.hr = Math.round(o.hr / n); o.viento = Math.round(o.viento / n); o.nube = Math.round(o.nube / n); o.racha = Math.round(o.racha); o.min = Math.round(o.min) || 0; o.max = Math.round(o.max) || 0;
-      o.seca = o.llueve ? null : Math.min(1, o.seca);
+      o.nota = notaSecar(ritmo / n, o.llueve ? Math.max(mm, 0.1) : 0, o.racha);
       return o;
     }
     var r = [], d = new Date(ahora), fin = Number(h.time[h.time.length - 1]) * 1000 + HORA_MS;
@@ -2385,35 +2396,38 @@
     if (llueve) return '<svg viewBox="0 0 38 30" aria-hidden="true"><g transform="translate(0 -6)">' + nube + '</g><path d="M13 23l-2 5M20 23l-2 5M27 23l-2 5" stroke="#3f8fd0" stroke-width="2.4" stroke-linecap="round"/></svg>';
     return '<svg viewBox="0 0 38 30" aria-hidden="true">' + (nubes < 2 ? nubes ? '<g transform="translate(6 -2)">' + astro + '</g>' : astro : '') + (nubes ? nube : '') + '</svg>';
   }
+  var RACHA_VER = 50;   // el viento solo se dice si hay mucho (rachas, km/h)
   // «El tiempo» en la hoja de Colada (Jesús: en horizontal, por días): una tira de días y, tocando uno, la de sus horas.
-  function tiempoColada(ahora, f) {
+  function tiempoColada(ahora) {
     var l = [], dias = [];
-    try { l = tramosTiempo(clima, ahora, ajusteTipo(datos.ajusteSecado, datos.colada && datos.colada.tipo).fuera); } catch (e) {}
+    try { l = tramosTiempo(clima, ahora); } catch (e) {}
     if (!l.length) return '<h3>El tiempo</h3><p>Sin previsión ahora mismo.</p>';
     l.forEach(function (o) { var u = dias[dias.length - 1]; if (!u || u.dia !== o.dia) dias.push(u = { dia: o.dia, r: [] }); u.r.push(o); });
     function cubierto(v) { return v < 0.3 ? 2 : v < 0.7 ? 1 : 0; }   // parte de cielo despejado
     function dibujo(o, noche, luz) { return iconoTiempo(noche, noche ? cubierto(1 - o.nube / 100) : cubierto(luz ? o.sol / luz : 1 - o.nube / 100), o.llueve); }
-    function hum(o) { return '<span class="' + (o.hr >= 85 ? 'no' : o.hr <= 65 ? 'si' : '') + '">💧 ' + o.hr + ' %</span>'; }
-    function seca(o) { return o.llueve ? '<span class="no">se moja</span>' : Math.round(o.seca * 100) + ' %'; }
+    function hum(o) { return '<span>💧 ' + o.hr + ' %</span>'; }
+    function nota(o) { return '<span class="punt n' + (o.nota < 3 ? 0 : o.nota < 5 ? 1 : o.nota < 7 ? 2 : 3) + '">' + o.nota + '</span>'; }
+    function viento(o, corto) { return o.racha >= RACHA_VER ? '<span class="no">💨 ' + o.racha + (corto ? '' : ' km/h') + '</span>' : ''; }
     function claro(x) { var hh = new Date(x.desde).getHours(); return x.sol > 0 || (hh >= 9 && hh < 18); }
-    return '<h3>El tiempo</h3>' + (f ? '<p>Lo de fuera ya está seco al ' + Math.round(f.hecho * 100) + ' %.</p>' : '') + '<div class="tira">' +
+    return '<h3>El tiempo para secar</h3><div class="tira">' +
       dias.map(function (d, i) {
         var o = d.r[0], noche = o.nombre === 'Noche', n = noche ? null : d.r[1], sol = Math.round(o.sol * 2) / 2;
         var luz = o.horas.filter(claro).length;
-        return '<button class="di" data-dia="' + i + '" aria-expanded="false"><b>' + (noche ? 'Esta noche' : esc(d.dia === 'Hoy' ? 'Hoy' : d.dia.slice(0, 3) + ' ' + d.dia.split(' ')[1])) + '</b>' + dibujo(o, noche, luz) +
-          '<small>' + o.min + '° / ' + o.max + '°</small>' + (noche ? '' : '<span>☀️ ' + String(sol).replace('.', ',') + ' h</span>') + hum(o) +
-          '<span' + (o.racha > RACHA_FUERA ? ' class="no"' : '') + '>💨 ' + o.viento + ' km/h</span>' + (noche && o.racha >= 30 ? '<small>rachas ' + o.racha + '</small>' : '') +
-          '<span class="sec1">👕 ' + seca(o) + '</span>' + (n ? '<small>🌙 ' + seca(n) + '</small>' : '') + '</button>';
+        return '<button class="di" data-dia="' + i + '" aria-expanded="false"><b>' + (noche ? 'Esta noche' : esc(d.dia === 'Hoy' ? 'Hoy' : d.dia.slice(0, 3) + ' ' + d.dia.split(' ')[1])) + '</b>' + dibujo(o, noche, luz) + nota(o) +
+          '<small>' + o.min + '° / ' + o.max + '°</small>' + (noche ? '' : '<span>☀️ ' + String(sol).replace('.', ',') + ' h</span>') + hum(o) + viento(o) +
+          (n ? '<span>🌙 ' + nota(n) + (n.llueve ? ' 🌧️' : '') + '</span>' : '') + '</button>';
       }).join('') + '</div>' +
       dias.map(function (d, i) {
-        return '<div data-horas="' + i + '" hidden><p>' + d.r.map(function (o) {
-          return '<b>' + (o.nombre === 'Noche' ? '🌙 De noche' : '☀️ De día') + '</b>: ' + (o.llueve ? 'se moja' : 'se secaría un ' + Math.round(o.seca * 100) + ' %') + (o.racha >= 30 ? ', rachas de ' + o.racha + ' km/h' : '') + (o.prob >= 30 ? ', lluvia ' + o.prob + ' %' : '');
-        }).join('<br>') + '</p><div class="tira">' + d.r.map(function (o) {
+        var ojo = d.r.map(function (o) {   // solo si hay algo que decir
+          var t = [o.llueve ? 'lluvia' + (o.prob ? ' (' + o.prob + ' %)' : '') : '', o.racha >= RACHA_VER ? 'rachas de ' + o.racha + ' km/h' : ''].filter(Boolean).join(' y ');
+          return t && '<b>' + (o.nombre === 'Noche' ? '🌙 De noche' : '☀️ De día') + '</b>: ' + t;
+        }).filter(Boolean).join('<br>');
+        return '<div data-horas="' + i + '" hidden>' + (ojo ? '<p>' + ojo + '</p>' : '') + '<div class="tira">' + d.r.map(function (o) {
           return o.horas.map(function (x) {
-            return '<div class="ho"><b>' + new Date(x.desde).getHours() + ' h</b>' + dibujo(x, !claro(x), claro(x) ? 1 : 0) + '<span>' + x.max + '°</span>' + hum(x) + '<span>💨 ' + x.viento + '</span></div>';
+            return '<div class="ho"><b>' + new Date(x.desde).getHours() + ' h</b>' + dibujo(x, !claro(x), claro(x) ? 1 : 0) + nota(x) + '<span>' + x.max + '°</span>' + hum(x) + viento(x, true) + '</div>';
           }).join('');
         }).join('') + '</div></div>';
-      }).join('') + '<p>👕 Lo que se secaría fuera ese día' + (dias.some(function (d) { return d.r.length > 1; }) ? '; 🌙, esa noche' : '') + '. Toca un día para ver sus horas.</p>';
+      }).join('') + '<p>Del 0 (un diluvio) al 10 (40 grados en verano).' + (dias.some(function (d) { return d.r.length > 1; }) ? ' 🌙, la noche.' : '') + ' Toca un día para ver sus horas.</p>';
   }
 
   function abrirColada() {
@@ -2472,7 +2486,7 @@
       (b1 ? '<div class="fila">' + b1 + '</div>' : '') + (b2.length ? '<div class="fila">' + b2.join('') + '</div>' : '') +
       (calor && id !== 'calefactor-on' && id !== 'calefactor-off' ? '<p style="margin:12px 2px 0">' + calor.replace(/<\/?div>/g, '') + '</p>' : '') +
       (otra ? '<p style="margin:12px 2px 0">Siguiente hora buena: ' + esc(diaDe(otra.desde, ahora) + 'a las ' + hhmm(otra.desde)) + '.</p>' : '') +
-      '<div class="tiempo" id="tiempoColada">' + tiempoColada(ahora, f) + '</div>' +
+      '<div class="tiempo" id="tiempoColada">' + tiempoColada(ahora) + '</div>' +
       '<div class="fila"><button class="sec" data-habitos>Lo que he aprendido</button><button class="sec" data-cerrar>Cerrar</button></div>');
     $('hoja').onclick = function (ev) {
       var b = ev.target.closest('button');

@@ -782,13 +782,17 @@
     });
     return hecho;
   }
-  // Nota para secar fuera, de 0 a 10 (Jesús, 22 dic 2026: «10 es un día de 40 grados en verano, y 0 es una DANA histórica»).
-  // Sale de lo que seca de media una hora de ese rato (temperatura, humedad, sol y viento), con la raíz para que el invierno no
-  // sea todo ceros. En Ávila 2015–2025 (de día y sin lluvia, lo normal del mes): dic 3, mar 5, may 6, jul 8; las olas de calor, 10.
+  // Nota para secar fuera, de 0 a 10, según la época (Jesús, 22 dic 2026: «no mola que salga rojo todo el invierno»). Sale de lo
+  // que seca de media una hora (temperatura, humedad, sol y viento), comparado con los mejores días de ese mes en Ávila (el 5 %
+  // mejor sin lluvia, 2015–2025: NOTA_DIA) = 10. Un día normal, 6 o 7. En dic-ene, un 10 son ~13 °C de máxima, sol y ~50 % de
+  // humedad. La noche va con las noches (NOTA_NOCHE), y con la raíz, porque casi todas secan muy poco: normal, 5.
   // Lloviendo, 2 como mucho; desde 1 mm, 1; desde 10 mm, 0. Con rachas de no tender (RACHA_FUERA), 2 como mucho. Sin llover, mínimo 1.
-  var NOTA_RITMO_10 = 0.55;
-  function notaSecar(ritmo, mm, racha) {
-    var n = Math.max(1, Math.min(10, Math.round(10 * Math.sqrt(Math.max(0, ritmo) / NOTA_RITMO_10))));
+  var NOTA_DIA = [0.081, 0.137, 0.187, 0.240, 0.305, 0.430, 0.473, 0.465, 0.311, 0.223, 0.102, 0.076];
+  var NOTA_NOCHE = [0.025, 0.035, 0.047, 0.057, 0.095, 0.139, 0.161, 0.158, 0.112, 0.076, 0.025, 0.025];
+  function notaSecar(ritmo, mm, racha, t, noche) {
+    var d = new Date(t), l = noche ? NOTA_NOCHE : NOTA_DIA, x = d.getMonth() + (d.getDate() - 15) / 30.5, a = Math.floor(x);   // de mitad a mitad de mes
+    var tope = l[(a + 12) % 12] * (1 - x + a) + l[(a + 13) % 12] * (x - a), p = Math.max(0, ritmo) / tope;
+    var n = Math.max(1, Math.min(10, Math.round(10 * (noche ? Math.sqrt(p) : p))));
     if (racha > RACHA_FUERA) n = Math.min(n, 2);
     return mm >= 10 ? 0 : mm >= 1 ? Math.min(n, 1) : mm >= 0.1 ? Math.min(n, 2) : n;
   }
@@ -798,7 +802,7 @@
   // viento, racha, min, max, prob, nube, llueve, nota, horas: [lo mismo, hora a hora] }]
   function tramosTiempo(h, ahora) {
     if (!h || !h.time || !h.relative_humidity_2m) return [];
-    function junta(hs, desde, hasta) {
+    function junta(hs, desde, hasta, noche) {
       var o = { desde: desde, hasta: hasta, sol: 0, hr: 0, viento: 0, racha: 0, min: Infinity, max: -Infinity, prob: 0, nube: 0, llueve: false }, n = 0, mm = 0, ritmo = 0;
       hs.forEach(function (x) {
         var p = (Math.min(hasta, x.t + HORA_MS) - Math.max(desde, x.t)) / HORA_MS;
@@ -807,7 +811,7 @@
         if (x.mm >= 0.1) o.llueve = true;
       });
       o.hr = Math.round(o.hr / n); o.viento = Math.round(o.viento / n); o.nube = Math.round(o.nube / n); o.racha = Math.round(o.racha); o.min = Math.round(o.min) || 0; o.max = Math.round(o.max) || 0;
-      o.nota = notaSecar(ritmo / n, o.llueve ? Math.max(mm, 0.1) : 0, o.racha);
+      o.nota = notaSecar(ritmo / n, o.llueve ? Math.max(mm, 0.1) : 0, o.racha, desde, noche);
       return o;
     }
     var r = [], d = new Date(ahora), fin = Number(h.time[h.time.length - 1]) * 1000 + HORA_MS;
@@ -818,9 +822,9 @@
       if (hasta - desde < HORA_MS / 2 || hasta > fin) return;
       var hs = horasClima(h, desde, hasta);
       if (!hs || !hs.length) return;
-      var o = junta(hs, desde, hasta), dia = new Date(a(12));
+      var noche = q[0] === 'Noche', o = junta(hs, desde, hasta, noche), dia = new Date(a(12));
       o.nombre = q[0]; o.dia = k === 0 ? 'Hoy' : DIAS[dia.getDay()].replace(/^el (.)/, function (x, c) { return c.toUpperCase(); }) + ' ' + dia.getDate();
-      o.horas = hs.map(function (x) { return junta([x], Math.max(desde, x.t), x.t + HORA_MS); });
+      o.horas = hs.map(function (x) { return junta([x], Math.max(desde, x.t), x.t + HORA_MS, noche); });
       r.push(o);
     });
     return r;
@@ -2427,7 +2431,7 @@
             return '<div class="ho"><b>' + new Date(x.desde).getHours() + ' h</b>' + dibujo(x, !claro(x), claro(x) ? 1 : 0) + nota(x) + '<span>' + x.max + '°</span>' + hum(x) + viento(x, true) + '</div>';
           }).join('');
         }).join('') + '</div></div>';
-      }).join('') + '<p>Del 0 (un diluvio) al 10 (40 grados en verano).' + (dias.some(function (d) { return d.r.length > 1; }) ? ' 🌙, la noche.' : '') + ' Toca un día para ver sus horas.</p>';
+      }).join('') + '<p>10, lo mejor para esta época; 0, un diluvio. 🌙 se compara con otras noches. Toca un día para ver sus horas.</p>';
   }
 
   function abrirColada() {

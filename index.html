@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#2f2a24">
 <title>Hogar</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icono.svg">
 <style>
@@ -67,14 +69,30 @@
   #aviso { position:fixed; left:50%; transform:translateX(-50%); bottom:80px; background:var(--tinta); color:#fff;
            padding:10px 14px; border-radius:10px; display:flex; gap:12px; align-items:center; z-index:6; width:max-content; max-width:92%; }
   #aviso[hidden] { display:none; }
-  /* Esperas (13 dic 2026): mientras se guarda algo no se puede tocar nada; al abrir o volver a la app, la lista de la
-     última vez se ve al momento pero atenuada y quieta hasta que llega la nueva (para no tocar lo que va a moverse). */
+  /* Esperas (22 dic 2026, «pantallas de carga aún más claras»). #carga: la franja de arriba, siempre que se está pidiendo
+     la lista a la vista o si no ha podido llegar. .hueco: tarjetas vacías la primera vez. #ocupado: guardando algo que
+     hay que esperar. .vieja: lista guardada de hace más de 5 min, atenuada y quieta (lo que va a moverse no se toca). */
+  .girar { display:inline-block; width:1.05em; height:1.05em; flex:none; border:3px solid currentColor; border-right-color:transparent;
+           border-radius:50%; animation:girar .8s linear infinite; }
+  @keyframes girar { to { transform:rotate(360deg); } }
+  #carga { display:flex; align-items:center; gap:10px; margin:4px 12px 8px; padding:10px 14px; border-radius:12px;
+           background:var(--tinta); color:#fff; font-weight:600; }
+  #carga[hidden] { display:none; }
+  #carga small { display:block; font-weight:400; opacity:.8; }
+  #carga .txt { flex:1; min-width:0; }
+  #carga.mal { background:var(--mal); }
+  #carga button { padding:8px 12px; font-weight:700; }
+  .hueco { height:66px; border-radius:12px; border:1px solid var(--linea);
+           background:linear-gradient(100deg,var(--tarjeta) 30%,#efe7dc 50%,var(--tarjeta) 70%); background-size:200% 100%; animation:brillo 1.3s linear infinite; }
+  @keyframes brillo { from { background-position:150% 0; } to { background-position:-50% 0; } }
   #ocupado { position:fixed; top:0; left:0; right:0; bottom:0; z-index:7; display:none; align-items:center; justify-content:center; }
-  html.ocupado #ocupado { display:flex; }
-  #ocupado span { opacity:0; animation:aparecer .2s .35s forwards; background:var(--tinta); color:#fff; padding:12px 18px; border-radius:12px; font-weight:600; }
-  @keyframes aparecer { to { opacity:1; } }
-  html.refrescando #avisos, html.refrescando #rapidos, html.refrescando #esperas, html.refrescando #tiempo, html.refrescando #lista,
-  html.refrescando footer { pointer-events:none; opacity:.5; transition:opacity .15s; }
+  html.ocupado #ocupado { display:flex; background:rgba(0,0,0,.35); }
+  #ocupado > div { display:flex; align-items:center; gap:14px; background:var(--tinta); color:#fff;
+                   padding:18px 24px; border-radius:14px; font-weight:600; font-size:1.1em; max-width:86%; }
+  #ocupado small { display:block; font-weight:400; opacity:.8; font-size:.8em; }
+  html.vieja #avisos, html.vieja #rapidos, html.vieja #esperas, html.vieja #tiempo, html.vieja #lista,
+  html.vieja footer { pointer-events:none; opacity:.45; transition:opacity .15s; }
+  @media (prefers-reduced-motion:reduce) { .girar { animation-duration:2.4s; } .hueco { animation:none; } }
   #aviso button { background:transparent; color:#ffd58a; border:0; padding:4px; font-weight:700; }
   #aviso #avisoX { color:#fff; opacity:.7; padding:4px 2px 4px 10px; }
   .vacio { color:var(--suave); padding:30px 10px; text-align:center; grid-column:1/-1; }
@@ -150,6 +168,7 @@
   <h1>🏠 Hogar</h1>
   <div class="info" id="info">cargando…</div>
 </header>
+<div id="carga" role="status" hidden></div>
 <section id="avisos"></section>
 <section id="rapidos"></section>
 <section id="esperas"></section>
@@ -166,7 +185,7 @@
 
 <div class="velo" id="velo" hidden><div class="hoja" id="hoja"></div></div>
 <div id="aviso" hidden><span id="avisoTxt"></span><button id="avisoBtn" hidden>Deshacer</button><button id="avisoX" aria-label="Cerrar">✕</button></div>
-<div id="ocupado"><span>⏳ Un momento…</span></div>
+<div id="ocupado" role="status"><div><span class="girar"></span><span><span id="ocupadoTxt">Guardando…</span><small id="ocupadoMas"></small></span></div></div>
 
 <script>
 (function () {
@@ -188,7 +207,7 @@
   var AJUSTES = 'hogar-ajustes', AJUSTES_K = ['clave', 'quien', 'api', 'firma'];
   function respaldar() {
     if (enGAS || !window.caches || !window.isSecureContext) return;
-    var j = {}; AJUSTES_K.forEach(function (k) { if (cfg[k]) j[k] = cfg[k]; });
+    var j = {}; AJUSTES_K.forEach(function (k) { if (cfg[k] && !(k === 'quien' && quienTemporal)) j[k] = cfg[k]; });   // el «panel» de paso de una etiqueta NFC, no
     caches.open(AJUSTES).then(function (c) { return c.put('ajustes', new Response(JSON.stringify(j))); }).catch(function () {});
   }
   function recuperarAjustes() {
@@ -205,22 +224,40 @@
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 
   // ---------- transporte: google.script.run (página servida por Apps Script) o fetch (web alojada fuera) ----------
-  // Mientras dura una llamada: «ocupado» (todo quieto) al guardar; «refrescando» (lista atenuada) al abrir o volver.
-  var esperando = { ocupado: 0, refrescando: 0 }, refrescoVisible = false;
-  function conEspera(clase, pr) {
-    var html = document.documentElement;
-    esperando[clase]++; html.classList.add(clase);
-    if (clase === 'refrescando') $('info').textContent = (cfg.quien || '') + ' · actualizando…';
-    function fin() { if (--esperando[clase] <= 0) { esperando[clase] = 0; html.classList.remove(clase); } }
-    return pr.then(function (r) { fin(); return r; }, function (e) { fin(); throw e; });
-  }
+  // Mientras dura una llamada (22 dic 2026): al guardar algo que hay que esperar, «ocupado», que dice qué se está haciendo;
+  // al pedir la lista a la vista (abrir, volver), la franja #carga. Si tarda, lo dice.
+  var TARDA_MS = 6000, VIEJA_MS = 5 * 60000;
+  var HACIENDO = { deshacer: 'Deshaciendo…', reanudar: 'Recuperando la tarea…', nueva: 'Añadiendo la tarea…', tendedero: 'Guardando el tendedero…',
+    progreso: 'Abriendo tu progreso…', estadisticas: 'Haciendo cuentas…', historial: 'Abriendo el historial…' };
+  var ocupadas = 0, relojOcupado = null, refrescoVisible = false;
   function llamar(accion, extra) {
-    if (accion !== 'lista') return conEspera('ocupado', llamar0(accion, extra));
-    if (refrescoVisible) { refrescoVisible = false; return conEspera('refrescando', llamar0(accion, extra)); }
-    return llamar0(accion, extra);
+    if (accion === 'lista') return llamar0(accion, extra);
+    ocupadas++;
+    $('ocupadoTxt').textContent = HACIENDO[accion] || 'Guardando…'; $('ocupadoMas').textContent = '';
+    clearTimeout(relojOcupado);
+    relojOcupado = setTimeout(function () { $('ocupadoMas').textContent = 'Google va lento. Un momento más…'; }, TARDA_MS);
+    document.documentElement.classList.add('ocupado');
+    function fin() { if (--ocupadas <= 0) { ocupadas = 0; clearTimeout(relojOcupado); document.documentElement.classList.remove('ocupado'); } }
+    return llamar0(accion, extra).then(function (r) { fin(); return r; }, function (e) { fin(); throw e; });
   }
+  // Franja de arriba. estado: '' (fuera) | 'cargando' | 'fallo' (con «Reintentar»).
+  var relojCarga = null;
+  function edadLista() { return datos && datos.ahora ? Date.now() + desfase - datos.ahora : 0; }
+  function franja(estado) {
+    clearTimeout(relojCarga);
+    var c = $('carga'), edad = edadLista(), de = datos && edad > 60000 ? 'Lo que ves es de hace ' + hace(edad) : '';
+    document.documentElement.classList.toggle('vieja', estado === 'cargando' && !!datos && edad > VIEJA_MS);
+    c.hidden = !estado; c.className = estado === 'fallo' ? 'mal' : '';
+    if (estado === 'cargando') {
+      c.innerHTML = '<span class="girar"></span><span class="txt">' + (datos ? 'Actualizando la lista…' : 'Cargando vuestras tareas…') + '<small>' + esc(de) + '</small></span>';
+      relojCarga = setTimeout(function () { var m = c.querySelector('small'); if (m) m.textContent = 'Google tarda en contestar. Un momento más…' + (de ? ' ' + de + '.' : ''); }, TARDA_MS);
+    } else if (estado === 'fallo') {
+      c.innerHTML = '<span class="txt">⚠️ No se ha podido ' + (datos ? 'actualizar' : 'cargar') + '<small>' + esc(de || '¿Hay conexión?') + '</small></span><button data-reintentar>Reintentar</button>';
+    } else c.innerHTML = '';
+  }
+  $('carga').addEventListener('click', function (ev) { if (ev.target.closest('[data-reintentar]')) { refrescoVisible = true; cargar(); } });
   // ---------- datos de uso (14 dic 2026) ----------
-  // Para ver qué funciona y qué no: se guardan en el aparato y se mandan con la siguiente lista (pestaña «Uso» de la
+  // Para ver qué funciona y qué no: se guardan en el aparato y se mandan después de la lista (pestaña «Uso» de la
   // hoja). Abrir (y lo que tarda en cargar), fichas abiertas y cerradas sin hacer nada, deshacer y errores. Nada más.
   var USO_MAX = 80, USO_LOTE = 25, cargaDesde = 0, fichaId = null;
   function usoCola() { try { return JSON.parse(localStorage.getItem('hogar_uso') || '[]'); } catch (e) { return []; } }
@@ -232,14 +269,46 @@
   function llamar0(accion, extra) {
     var p = { clave: cfg.clave, yo: cfg.quien };
     for (var k in extra) p[k] = extra[k];
-    var lote = accion === 'lista' ? usoCola().slice(0, USO_LOTE) : [];
-    if (lote.length) p.uso = JSON.stringify(lote);
-    return llamar1(accion, p).then(function (r) {
-      if (lote.length) try { localStorage.setItem('hogar_uso', JSON.stringify(usoCola().slice(lote.length))); } catch (e) {}
-      return r;
+    var escribe = LECTURAS.indexOf(accion) < 0;
+    if (escribe) { escrituras++; guardando++; pintarInfo(); }
+    function fin() { if (escribe) { guardando--; pintarInfo(); } }
+    return llamar1(accion, p).then(function (r) { fin(); return r; }, function (e) { fin(); throw e; });
+  }
+  // Lo que se guarda (22 dic 2026): una lista pedida antes de guardar, o mientras se guarda, puede llegar después con lo de
+  // antes (la tarea recién marcada volvía a salir). «escrituras» y «guardando» sirven para tirarla (cargar).
+  var LECTURAS = ['lista', 'avisos', 'uso', 'progreso', 'historial', 'estadisticas'], escrituras = 0, guardando = 0;
+  // Lo que no corre prisa, después de la lista y sin que se note: los datos de uso y los avisos de la AEMET si toca.
+  var enSegundoPlano = false;
+  function despues() {
+    if (enSegundoPlano || !datos) return;
+    var lote = usoCola().slice(0, USO_LOTE), pasos = [];
+    if (datos.avisosViejos) pasos.push(function () {
+      return llamar0('avisos').then(function (r) {
+        if (!datos || !r.avisos) return;
+        if (r.fallo) uso('error', 'avisos', r.fallo);
+        datos.avisos = r.avisos; datos.avisosViejos = false; guardarLista(); pintar();
+      });
+    });
+    if (lote.length) pasos.push(function () {
+      return llamar0('uso', { uso: JSON.stringify(lote) }).then(function () {
+        try { localStorage.setItem('hogar_uso', JSON.stringify(usoCola().slice(lote.length))); } catch (e) {}
+      });
+    });
+    if (!pasos.length) return;
+    enSegundoPlano = true;
+    pasos.reduce(function (pr, paso) { return pr.then(paso).catch(function () {}); }, Promise.resolve()).then(function () { enSegundoPlano = false; });
+  }
+  // Las lecturas de fondo no esperan para siempre: a los 25 s, «sin conexión» y a reintentar. Guardar no se corta nunca.
+  var MAX_MS = 25000;
+  function llamar1(accion, p) {
+    var pr = llamar2(accion, p);
+    if (['lista', 'avisos', 'uso'].indexOf(accion) < 0) return pr;
+    return new Promise(function (ok, ko) {
+      var t = setTimeout(function () { ko(new Error('sin conexión: Google no contesta')); }, MAX_MS);
+      pr.then(function (r) { clearTimeout(t); ok(r); }, function (e) { clearTimeout(t); ko(e); });
     });
   }
-  function llamar1(accion, p) {
+  function llamar2(accion, p) {
     if (enGAS) {
       return new Promise(function (ok, ko) {
         google.script.run.withSuccessHandler(ok)
@@ -262,11 +331,16 @@
     desfase = r.ahora - Date.now();
     if (r.url && enGAS) urlBase = r.url;
     ultimoError = '';
-    // Copia para abrir al momento la próxima vez (13 dic 2026): solo en este aparato y de quien lo usa.
-    if (!quienTemporal && cfg.quien) try { localStorage.setItem('hogar_datos', JSON.stringify({ q: cfg.quien, r: r })); } catch (e) {}
+    franja('');
+    guardarLista();
     pintar();
     programarAvisoCerrar();
     return r;
+  }
+
+  // Copia para abrir al momento la próxima vez (13 dic 2026): solo en este aparato y de quien lo usa.
+  function guardarLista() {
+    if (!quienTemporal && cfg.quien) try { localStorage.setItem('hogar_datos', JSON.stringify({ q: cfg.quien, r: datos })); } catch (e) {}
   }
 
   function fallo(e) {
@@ -275,6 +349,7 @@
     // pasajero de Google). Y antes de pedirla, se reintenta una vez; la clave guardada no se borra (12 dic 2026).
     if (m === 'CLAVE') {
       if (!reintentoClave) { reintentoClave = true; setTimeout(cargar, 3000); return; }
+      franja('');
       alta('La clave no vale. Pide el enlace de alta.'); return;
     }
     ultimoError = 'sin conexión';
@@ -283,6 +358,7 @@
     if (!/conexión|Failed to fetch|NetworkError/i.test(m)) avisar('⚠️ ' + m);
   }
 
+  var listaTurno = 0, listaPuesta = 0;
   function cargar() {
     var extra = {}, desde = cargaDesde;
     cargaDesde = 0;
@@ -291,12 +367,23 @@
     try { planes = planes.concat(planesDestender(datos, clima, aire, datos && datos.avisos, datos && datos.ajusteSecado)); } catch (e) {}
     try { var pe = planEsperaLavadora(datos, clima, aire, Date.now() + desfase); if (pe) planes.push(pe); } catch (e) {}
     if (planes.length) extra.plan = planes.join(',');
+    var visible = refrescoVisible, antes = escrituras, aMedias = guardando > 0, turno = ++listaTurno;
+    refrescoVisible = false;
+    if (visible) franja('cargando');
     return llamar('lista', extra).then(function (r) {
       var ms = Date.now() - desde;
+      // Pedida antes de guardar algo (o ya hay otra más nueva puesta): no vale; la respuesta de lo guardado trae la buena.
+      if (datos && (aMedias || escrituras !== antes || turno < listaPuesta)) { if (visible) franja(''); return datos; }
+      listaPuesta = turno;
       recibir(r);   // primero: así la hora del evento ya va con el reloj del servidor
       if (desde) uso('abrir', '', ms);
+      despues();
+      atenderNfc();
       return r;
-    }).catch(fallo);
+    }).catch(function (e) {
+      fallo(e);
+      if (((e && e.message) || '') !== 'CLAVE') franja('fallo');
+    });
   }
 
   // <clima> El tiempo para «Poner lavadora». Funciones puras: las prueba pruebas/probar_clima.js.
@@ -400,6 +487,7 @@
     return '';
   }
 
+  // (Desde el 22 dic 2026 la página ya no la usa: el color salía distinto que en el servidor. Manda ajustarLavadora.)
   // Sube o baja la prioridad (r) de la tarea según el consejo. Con buen tiempo y a partir de medio plazo, ya «toca».
   function ajustarPorClima(t, c) {
     if (!c || CLIMA_TAREAS.indexOf(t.id) < 0) return t;
@@ -1058,21 +1146,34 @@
   function fmtTareas(n) { return fmtNum(n) + (n === 1 ? ' tarea' : ' tareas'); }
   function toca(t) { return t.tipo === 'diaria' ? !t.hechaHoy : t.tipo === 'tras' ? true : t.r >= 0.75; }
 
+  // Lo más urgente, primero (Jesús, 22 dic 2026). Arriba, lo que ya toca hacer (lo que se despierta: ropa, platos…) o va
+  // tarde (en rojo), por importancia («imp», la manda el servidor: 1 ropa mojada … 5 cama, silla, mesa) y, a igualdad, lo
+  // más pasado. Debajo, lo que aún no va tarde, como siempre.
+  function yaToca(t) { return !t.hechaHoy && !t.opcional && (t.tipo === 'tras' || t.r >= 1); }
+  function porUrgencia(a, b) {
+    var ua = yaToca(a), ub = yaToca(b);
+    if (ua !== ub) return ua ? -1 : 1;
+    return (ua ? (a.imp || 4) - (b.imp || 4) : 0) || b.r - a.r || a.nombre.localeCompare(b.nombre);
+  }
+
   // Lo más urgente que quepa en «min» minutos (las tareas sin duración no entran).
   function elegir(lista, min) {
     var resto = min, sel = [];
     lista.forEach(function (t) {
-      if (t.hechaHoy || !t.minMax || t.minMax > resto) return;
+      if (!toca(t) || !t.minMax || t.minMax > resto) return;   // solo lo que toca (no lo recién hecho)
       sel.push(t); resto -= t.minMax;
     });
     return sel;
   }
 
+  function pintarInfo() {
+    var yo = cfg.quien === 'panel' ? 'Panel' : cfg.quien || '—';
+    $('info').textContent = yo + ' · ' + (guardando > 0 ? '💾 guardando…' : hhmm(Date.now() + desfase) + (ultimoError ? ' · ⚠️ ' + ultimoError : ''));
+  }
   function pintar() {
     document.body.className = cfg.quien === 'panel' ? 'panel' : '';
     $('bProgreso').hidden = cfg.quien === 'panel';
-    var yo = cfg.quien === 'panel' ? 'Panel' : cfg.quien || '—';
-    $('info').textContent = yo + ' · ' + hhmm(Date.now() + desfase) + (ultimoError ? ' · ⚠️ ' + ultimoError : '');
+    pintarInfo();
     if (!datos) return;
     var ahora = Date.now() + desfase;
     var est = { libres: datos.tendederos };
@@ -1104,10 +1205,8 @@
         (e.mia ? '🔒 ' : '') + esc(e.nombre) + (e.lugar ? ' (' + esc(e.lugar) + ')' : '') +
         ' · ' + (e.pospuesta ? 'vuelve ' : '') + '<b>' + cuandoVuelve(e.hasta) + '</b>' + (ojo ? ' · ' + esc(ojo) : '') + '</div>';
     }).join('');
-    var consejo = null;
-    try { consejo = consejoClima(clima, ahora, datos.tendederos); } catch (e) {}
     var lista = datos.tareas.map(function (t) {
-      var x = ajustarPorClima(t, consejo);
+      var x = t;
       try { x = ajustarVentilar(x, clima, ahora, aire, ropaDentro()); } catch (e) {}
       if (x.id === VENTILAR && !x.hechaHoy) { var ven = ventilando(); if (ven) x.clima = lineaVentilando(ven, ahora); }
       if (x.id === 'calefactor-on') x.clima = '🔌 Pon el calefactor a ' + CALEFACTOR_KW + ' kW y programa el enchufe ' + horasTxt(horasCalefactor()) + ' (hasta las ' + hhmm(ahora + horasCalefactor() * HORA_MS) + ')';
@@ -1115,7 +1214,7 @@
       if (x.id === 'sacar-ropa' && x.ref && ahora - x.ref > OLVIDADA_H * HORA_MS) x.clima = '😷 Lleva ' + Math.floor((ahora - x.ref) / HORA_MS) + ' h: mejor vuelve a lavarla';
       try { x = ajustarLavadora(x, clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, datos.colada); } catch (e) {}
       return x;
-    }).sort(function (a, b) { return b.r - a.r || a.nombre.localeCompare(b.nombre); });
+    }).sort(porUrgencia);
     var pendiente = lista.filter(function (t) { return toca(t) && !t.opcional; }).reduce(function (s, t) { return s + (t.minMax || 0); }, 0);
     var html = '<span>Pendiente: <b>' + fmtMin(pendiente) + '</b> · ¿Cuánto tiempo tienes?</span>' +
       TIEMPOS.map(function (m) { return '<button class="chip' + (filtroMin === m ? ' on' : '') + '" data-min="' + m + '">' + fmtMin(m) + '</button>'; }).join('');
@@ -1337,7 +1436,7 @@
       if (b.hasAttribute('data-editar')) return editarTarea(id);
       if (b.hasAttribute('data-posponer')) return elegirPosponer(id, persona);
       if (b.hasAttribute('data-reanudar')) {
-        cerrar(); avisar('Guardando…');
+        cerrar();
         return llamar('reanudar', { id: id }).then(function (r) { recibir(r); avisar('▶ ' + t.nombre + ': otra vez pendiente'); }).catch(fallo);
       }
       if (b.hasAttribute('data-persona')) return preguntarHecha(id, b.getAttribute('data-persona'));
@@ -1407,7 +1506,7 @@
       uso('deshacer', id);
       pr.then(function (r) {   // deshacer espera a que esté guardada (si no, quitaría la vez anterior)
         if (r.repetida) return avisar('Ya estaba marcada: ' + nombre);
-        llamar('deshacer', { id: id }).then(function (r2) { recibir(r2); avisar('Deshecho'); }).catch(fallo);
+        llamar('deshacer', { id: id, quien: quien, antes: r.convertida || '' }).then(function (r2) { recibir(r2); avisar('Deshecho'); }).catch(fallo);
       }, function () {});
     });
     pr.then(function (r) { if (r.repetida) avisar('Ya estaba marcada: ' + nombre); }, function () {});
@@ -1581,7 +1680,7 @@
       if (b.hasAttribute('data-cerrar')) return cerrar();
       var v = b.getAttribute('data-v'), q = b.getAttribute('data-q') || '';
       if (!v) return;
-      cerrar(); avisar('Guardando…');
+      cerrar();
       llamar('viaje', q ? { estado: v, viajero: q } : { estado: v }).then(function (r) {
         recibir(r); avisar(v === 'ida' ? '✈️ ¡Buen viaje!' : q ? '🏠 ¡De vuelta!' : '🏠 Bienvenidos');
       }).catch(fallo);
@@ -1679,7 +1778,6 @@
       if (b.hasAttribute('data-cerrar')) return abrirColada();
       var estado = b.getAttribute('data-estado');
       if (!estado) return;
-      avisar('Guardando…');
       llamar('tendedero', { sitio: sitio, estado: estado, quien: PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '' })
         .then(function (r) { recibir(r); avisar(nombre + ': ' + NOMBRE_ESTADO[estado]); abrirColada(); }).catch(fallo);
     };
@@ -1760,6 +1858,7 @@
       if (!b || !b.dataset.q) return;
       var clave = $('fClave').value.trim();
       if (!clave) { $('fClave').focus(); return; }
+      quienTemporal = false;
       guardar('clave', clave);
       if (!enGAS) guardar('api', $('fApi').value.trim());
       guardar('quien', b.dataset.q);
@@ -1840,7 +1939,6 @@
       var solo = !!($('fSolo') && $('fSolo').checked);
       var p = { nombre: nombre, cada: c, lugar: $('fLugar').value.trim(), min: min, solo: solo ? '1' : '' };
       cerrar();
-      avisar('Guardando…');
       llamar('nueva', p).then(function (r) { recibir(r); avisar((solo ? '🔒 Añadida (solo tuya): ' : 'Añadida: ') + nombre); }).catch(fallo);
     };
   };
@@ -1856,7 +1954,8 @@
         esc(api + '?accion=hecha' + q('id', e.id) + q('quien', persona) + q('clave', cfg.clave)) + '</span></div>';
     }).join('') : '<p>Ábrelo desde tu móvil (no desde el panel) para ver tus enlaces.</p>';
     var etiquetas = (datos.todas || datos.tareas).map(function (t) {
-      var u = base + '?hecha=' + encodeURIComponent(t.id) + q('clave', cfg.clave) + (enGAS ? '' : q('api', cfg.api));
+      // Fuera de Google, tras «#»: así la clave no sale del móvil (22 dic 2026). Las etiquetas con «?» siguen valiendo.
+      var u = base + (enGAS ? '?' : '#') + 'hecha=' + encodeURIComponent(t.id) + q('clave', cfg.clave) + (enGAS ? '' : q('api', cfg.api));
       return '<div class="nfc"><b>' + esc(t.nombre) + '</b><span class="sel">' + esc(u) + '</span></div>';
     }).join('');
     abrir('<h2>Atajos y etiquetas</h2><div class="scroll">' +
@@ -1926,7 +2025,6 @@
         if (p.min && !/^\d{1,3}(-\d{1,3})?$/.test(p.min)) { avisar('Minutos: «10» o «10-15»'); return $('eMin').focus(); }
       }
       cerrar();
-      avisar('Guardando…');
       llamar('editar', p).then(function (r) { recibir(r); avisar('✓ Guardado: ' + nombre); }).catch(fallo);
     };
   }
@@ -2127,7 +2225,6 @@
       if (b.hasAttribute('data-cerrar')) return cerrar();
       if (b.hasAttribute('data-volver')) return abrirStats();
       if (!b.dataset.q || b.classList.contains('on')) return;
-      avisar('Guardando…');
       llamar('quien', { pase: pase, t: b.dataset.t, id: b.dataset.id, quien: b.dataset.q }).then(function (r2) {
         pintarHistorial(r2);
         avisar('✓ Ahora ' + (b.dataset.q === LOS_DOS ? 'figuran los dos' : 'figura ' + b.dataset.q));
@@ -2201,19 +2298,20 @@
     cargarClima(); cargarAire();
     try {   // la lista de la última vez, al momento; luego llega la nueva
       var g = JSON.parse(localStorage.getItem('hogar_datos') || 'null');
-      if (g && g.q === cfg.quien && g.r && g.r.tareas && !quienTemporal) { datos = g.r; desfase = 0; }
+      if (g && g.q === cfg.quien && g.r && g.r.tareas && !quienTemporal) { datos = g.r; desfase = 0; } else datos = null;
     } catch (e) {}
-    if (!datos) $('lista').innerHTML = '<div class="vacio">⏳ Cargando…</div>';
+    if (!datos) $('lista').innerHTML = new Array(7).join('<div class="hueco"></div>');   // seis tarjetas vacías
     pintar();
     refrescoVisible = true; cargaDesde = Date.now();
-    cargar().then(function () {
-      if (pendienteNfc) {
-        var id = pendienteNfc; pendienteNfc = null;
-        var tn = tarea(id);
-        if (PERSONAS.indexOf(cfg.quien) >= 0 && !(tn && tn.pregunta)) marcar(id, cfg.quien, '');   // móvil: directo
-        else preguntarHecha(id);                                                                  // pregunta lo que falte
-      }
-    });
+    cargar();
+  }
+  // Etiqueta NFC: en cuanto llega una lista buena (si la primera falla, con «Reintentar»).
+  function atenderNfc() {
+    if (!pendienteNfc) return;
+    var id = pendienteNfc; pendienteNfc = null;
+    var tn = tarea(id);
+    if (PERSONAS.indexOf(cfg.quien) >= 0 && !(tn && tn.pregunta)) marcar(id, cfg.quien, '');   // móvil: directo
+    else preguntarHecha(id);                                                                  // pregunta lo que falte
   }
 
   leerUbicacion(function (p, hash) {
@@ -2231,6 +2329,9 @@
       empezar();
     });
   });
+
+  // Etiqueta NFC con la app ya abierta: solo cambia lo de detrás de «#» y la página no se recarga sola.
+  window.addEventListener('hashchange', function () { if (/(^|[#&])hecha=/.test(location.hash)) location.reload(); });
 
   // Refresco: cada 30 s si se ve la página; el reloj y los «hace…» cada 20 s sin pedir nada.
   setInterval(function () { if (!document.hidden && cfg.clave && cfg.quien) cargar(); }, 30000);

@@ -2178,7 +2178,7 @@
   var SEMANA = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   function pintarProgreso(p) {
     var max = Math.max.apply(null, p.porDia.concat([1]));
-    var hoyI = (new Date(p.ahora).getDay() + 6) % 7;
+    var hoyI = (new Date(p.ahora - 5 * HORA_MS).getDay() + 6) % 7;   // el día acaba a las 5:00, como en el servidor
     var tareas = fmtTareas;
     var html = '<h2>🔥 Tu racha</h2><p>' + esc(p.persona) + '</p><div class="scroll">' +
       '<div class="cifras">' +

@@ -578,16 +578,8 @@
   // Viento fuerte (simulaciones de tiempo extremo, 12 dic 2026): 40 km/h de media (ráfagas de ~70, como el aviso
   // amarillo de la meseta). En Ávila pasa poquísimo (37 h en 2015–2025): ni ropa fuera ni ventanas abiertas de par en par.
   var VIENTO_FUERTE = 40;
-  // Y las rachas (Jesús, 22 dic 2026): desde 50 km/h, más pinzas, y sábanas y toallas dentro (hacen de vela); desde 70, el aviso
-  // amarillo de la AEMET en la Meseta de Ávila, nada fuera. paraTipo: la misma previsión con el límite de esa colada.
-  var RACHA_PINZAS = 50, RACHA_FUERA = 70;
-  function paraTipo(h, tipo) {
-    if (!h || !/sabanas|toallas/.test(tipo || '')) return h;
-    var x = {}; for (var k in h) x[k] = h[k];
-    x.rachaMax = RACHA_PINZAS; return x;
-  }
-  function rachaMaxima(h, desde, hasta) { return Math.round(Math.max.apply(null, [0].concat((horasClima(h, desde, hasta) || []).map(function (x) { return x.racha; })))); }
-  function pinzasTxt(racha) { return racha >= RACHA_PINZAS ? '💨 Rachas de ' + racha + ' km/h: más pinzas' : ''; }
+  // Y con rachas de más de 70 km/h (aviso amarillo de la AEMET en la Meseta de Ávila), dentro (Jesús, 22 dic 2026). Sin más avisos.
+  var RACHA_FUERA = 70;
   function aireTxt(x) { return !x ? '' : x.malo ? ' · ' + ICONO_AIRE[x.malo] + ' ' + x.malo : x.polen ? ' · 🌾 polen alto' : ''; }
 
   // ---------- Avisos de la AEMET (los trae el servidor con la lista; Meseta de Ávila) ----------
@@ -661,7 +653,7 @@
       var x = horaClima(h, i);
       x.hr = Number(h.relative_humidity_2m[i]); x.rad = Number(h.shortwave_radiation[i]) || 0;
       if (isNaN(x.temp) || isNaN(x.hr)) return null;
-      x.fuerte = x.viento >= VIENTO_FUERTE || x.racha >= (h.rachaMax || RACHA_FUERA);
+      x.fuerte = h.wind_gusts_10m ? x.racha > RACHA_FUERA : x.viento >= VIENTO_FUERTE;   // sin dato de rachas, la media
       r.push(x);
     }
     return r;
@@ -741,8 +733,7 @@
     for (var u = t; u < t + 24 * HORA_MS; u += HORA_MS) { var x = aireEn(a, u); if (x && (x.malo === 'humo' || x.malo === 'calima')) return ICONO_AIRE[x.malo] + ' ' + x.malo; }
     var hs = horasClima(h, t, t + 24 * HORA_MS) || [];
     if (hs.some(function (x) { return x.mm >= 0.1 || x.prob >= 60; })) return '🌧️ lluvia';
-    var ra = rachaMaxima(h, t, t + 24 * HORA_MS);
-    return !hs.some(function (x) { return x.fuerte; }) ? 'fuera no seca' : ra >= (h.rachaMax || RACHA_FUERA) ? '💨 rachas de ' + ra + ' km/h' : '💨 viento';
+    return hs.some(function (x) { return x.fuerte; }) ? '💨 viento' : 'fuera no seca';
   }
   // Dónde va una colada que se tiende a la hora «tender», con los tendederos libres desde L.salon / L.carmen (ms;
   // Infinity = ocupado sin fecha). Lo grande, fuera si seca; si no, todo dentro con el calefactor.
@@ -796,14 +787,14 @@
   }
   function cargaEn(h, a, tender, L, avisos, ajuste, tenderMin, tipo) {
     var empieza = tender + (tenderMin || 0) * 60000;
-    ajuste = ajusteTipo(ajuste, tipo); h = paraTipo(h, tipo);
+    ajuste = ajusteTipo(ajuste, tipo);
     var fOk = L.salon <= tender, dOk = L.carmen <= tender, reparte = !tipo || /(^|\+)ropa/.test(tipo);
     if (!fOk && !dOk) return null;
     var f = fOk ? secaEn(h, a, empieza, 'fuera', avisos, ajuste) : null;
-    if (f !== null) return { fuera: true, racha: rachaMaxima(h, empieza, f), sitios: dOk && reparte ? 'salon+carmen' : 'salon', seca: f,
+    if (f !== null) return { fuera: true, sitios: dOk && reparte ? 'salon+carmen' : 'salon', seca: f,
       secaPeq: dOk && reparte ? secaEn(h, a, empieza, 'dentro', avisos, ajuste) : null, buena: f - empieza <= SECADO_BUENO_H * HORA_MS, motivo: '' };
     var tr = fOk ? tramoFuera(h, a, empieza, avisos, ajuste) : null;   // fuera mientras se pueda, y acaba dentro
-    if (tr && L.carmen <= tr.meter) return { fuera: true, racha: rachaMaxima(h, empieza, tr.meter), sitios: dOk && reparte ? 'salon+carmen' : 'salon', seca: tr.seca,
+    if (tr && L.carmen <= tr.meter) return { fuera: true, sitios: dOk && reparte ? 'salon+carmen' : 'salon', seca: tr.seca,
       secaPeq: dOk && reparte ? secaEn(h, a, empieza, 'dentro', avisos, ajuste) : null, buena: false, meter: tr.meter, hecho: tr.hecho, motivo: motivoDentro(h, a, avisos, empieza) };
     if (!dOk) return null;
     var motivo = fOk ? motivoDentro(h, a, avisos, empieza) : 'salón ocupado';
@@ -970,8 +961,7 @@
     var e = ((datos && datos.esperas) || []).filter(function (x) { return x.id === 'destender-' + FUERA; })[0];
     if (!e || !e.disparo || !h || !h.relative_humidity_2m) return null;   // si ya está seca, toca destender
     var aj = ajusteTipo(datos.ajusteSecado, datos.colada && datos.colada.tipo, e.repaso ? REPASO : 1);
-    h = paraTipo(h, datos.colada && datos.colada.tipo);
-    var r = { racha: rachaMaxima(h, ahora, ahora + 3 * HORA_MS), desde: e.disparo, horas: (ahora - e.disparo) / HORA_MS, hecho: hechoFuera(h, e.disparo, ahora, aj.fuera), meter: null };
+    var r = { desde: e.disparo, horas: (ahora - e.disparo) / HORA_MS, hecho: hechoFuera(h, e.disparo, ahora, aj.fuera), meter: null };
     if (secaEn(h, a, e.disparo, 'fuera', datos.avisos, aj) !== null) return r;   // llega a secar sin mojarse
     var m = horaMeter(h, a, ahora, datos.avisos);
     if (m === null) return r;
@@ -992,7 +982,7 @@
     function donde(c) {   // cómo tender esa colada
       if (!c) return 'No queda sitio: destiende antes lo que haya.';
       var x = !c.fuera ? 'Todo dentro, con el calefactor' + (c.motivo ? ' (' + c.motivo + ')' : '') + '.' : c.sitios === 'salon+carmen' ? 'Lo grande, fuera. Lo pequeño, dentro.' : 'Todo fuera.';
-      return x + (c.meter ? ' Habrá que meterla ' + diaDe(c.meter, ahora) + 'antes de las ' + hhmm2(c.meter) + (c.motivo ? ' (' + c.motivo + ')' : '') + '.' : ' Seca ' + cuandoSeca(horaNormal(c.seca), ahora) + '.') + (c.fuera && c.racha >= RACHA_PINZAS ? ' ' + pinzasTxt(c.racha) + '.' : '');
+      return x + (c.meter ? ' Habrá que meterla ' + diaDe(c.meter, ahora) + 'antes de las ' + hhmm2(c.meter) + (c.motivo ? ' (' + c.motivo + ')' : '') + '.' : ' Seca ' + cuandoSeca(horaNormal(c.seca), ahora) + '.');
     }
     if (hayQueMeter(f, ahora, dejo)) return { id: 'meter', titulo: tituloMeter(f, ahora), texto: (f.motivo ? f.motivo.replace(/^(\S+ )(.)/, function (x, i, c) { return i + c.toUpperCase(); }) + '. ' : '') +
       (f.hecho >= 0.7 ? 'Le falta poco' : f.hecho >= 0.4 ? 'Va por la mitad' : 'Aún le falta bastante') + '.' +
@@ -1074,7 +1064,7 @@
       var falta = metidaEn(datos, e);   // vino de fuera a medio secar
       var seca = sitio === 'calefactor' && en && en.h && en.t >= e.disparo ? en.t + en.h * HORA_MS :
         sitio === 'calefactor' && falta ? e.disparo + horasCalef(ajuste, CALEFACTOR_KW) * falta * HORA_MS :
-        secaEn(paraTipo(h, tipo), a, e.disparo, sitio, avisos, ajusteTipo(ajuste, tipo, falta || (e.repaso ? REPASO : 1)));
+        secaEn(h, a, e.disparo, sitio, avisos, ajusteTipo(ajuste, tipo, falta || (e.repaso ? REPASO : 1)));
       if (seca === null) return '';
       var t = horaNormal(Math.max(seca, e.disparo + HORA_MS));
       return e.id + ':' + e.disparo + ':' + t + ':' + t;
@@ -1755,7 +1745,7 @@
     var sinAviso = enGAS && WEB_FUERA && urlBase && cfg.clave && cfg.quien && !quienTemporal ? '<a class="aviso" target="_top" href="' + esc(WEB_FUERA + '#' +
       ['clave=' + encodeURIComponent(cfg.clave), 'quien=' + encodeURIComponent(cfg.quien), cfg.firma ? 'firma=' + cfg.firma : '', 'api=' + encodeURIComponent(urlBase)]
         .filter(Boolean).join('&')) + '">✨ Abrir sin el aviso de Google ›</a>' : '';
-    var fu = fueraAhora(ahora), aviMeter = hayQueMeter(fu, ahora, dejoFuera(fu)) ? '<div data-meter role="button">' + ((fu.motivo || '').split(' ')[0] || '🌧️') + ' ' + esc(tituloMeter(fu, ahora)) + ' ›</div>' : fu && fu.racha >= RACHA_PINZAS ? '<div data-meter role="button">' + pinzasTxt(fu.racha) + ' ›</div>' : '';
+    var fu = fueraAhora(ahora), aviMeter = hayQueMeter(fu, ahora, dejoFuera(fu)) ? '<div data-meter role="button">' + ((fu.motivo || '').split(' ')[0] || '🌧️') + ' ' + esc(tituloMeter(fu, ahora)) + ' ›</div>' : '';
     $('avisos').innerHTML = sinAviso + aviMeter + (datos.viaje ? '<div data-viaje>✈️ De viaje desde ' + cuando(datos.viaje) + ' · todo en pausa. <b>¿Ya estáis?</b></div>' :
       (datos.viajeros || []).map(function (v) { return '<div data-viaje>✈️ ' + (v.quien === cfg.quien ? 'De viaje' : esc(v.quien) + ' de viaje') + ' desde ' + cuando(v.desde) + '</div>'; }).join('')) + (datos.avisos || []).filter(function (av) { return av.hasta > ahora && av.desde < av.hasta; }).map(function (av) {
       // Se toca y abre el aviso oficial de la AEMET (12 dic 2026).

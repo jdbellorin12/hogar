@@ -442,8 +442,9 @@
 
   // <clima> El tiempo para «Poner lavadora». Funciones puras: las prueba pruebas/probar_clima.js.
   // Fuente: Open-Meteo (gratis, sin clave). Solo sale la posición aproximada de Ávila capital; nada de la casa.
+  // 4 días atrás: para saber cuánto lleva seco lo que se tendió anteayer (con uno, se perdían esas horas y salía más tarde).
   var CLIMA_URL = 'https://api.open-meteo.com/v1/forecast?latitude=40.66&longitude=-4.70' +
-    '&hourly=precipitation_probability,precipitation,sunshine_duration,temperature_2m,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,shortwave_radiation&timezone=Europe%2FMadrid&past_days=1&forecast_days=5&timeformat=unixtime';
+    '&hourly=precipitation_probability,precipitation,sunshine_duration,temperature_2m,wind_speed_10m,wind_gusts_10m,relative_humidity_2m,shortwave_radiation&timezone=Europe%2FMadrid&past_days=4&forecast_days=5&timeformat=unixtime';
   var CLIMA_TAREAS = ['poner-lavadora'];
   var TENDER_H = 2, COLGADA_H = 24;   // se tiende a las 2 h de ponerla y se destiende a las 24 h
   // Tendederos: el del salón está FUERA (le afecta el tiempo); el de la hab. de Carmen, dentro (Jesús, 7 dic 2026).
@@ -558,7 +559,7 @@
   // de 2025 en Ávila el índice europeo no pasó de 55 (en verano lo manda el ozono), pero PM2.5 llegó a 42 µg/m³
   // (lo normal, 6–7) y CO a 340 µg/m³ (lo normal, 120). Calima: polvo sahariano. Polen: gramíneas y olivo.
   var AIRE_URL = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=40.66&longitude=-4.70' +
-    '&hourly=pm2_5,pm10,dust,carbon_monoxide,grass_pollen,olive_pollen&timezone=Europe%2FMadrid&past_days=1&forecast_days=5&timeformat=unixtime';
+    '&hourly=pm2_5,pm10,dust,carbon_monoxide,grass_pollen,olive_pollen&timezone=Europe%2FMadrid&past_days=4&forecast_days=5&timeformat=unixtime';
   var HUMO_PM25 = 25, HUMO_CO = 200, PM25_MALO = 25, CALIMA_POLVO = 50, POLEN_ALTO = 50;
   // { malo: '' | 'humo' | 'calima' | 'contaminación', polen: bool } para la hora de «t»; null si no hay dato.
   function aireEn(a, t) {
@@ -1283,10 +1284,12 @@
   // </clima>
 
   var aire = null;    // previsión del aire (humo, calima, polen); null si no hay: la app sigue igual
+  // Se mira al abrir la app o volver a ella y cada 15 min: si mejora la previsión, «Destender» se adelanta (Jesús, 22 dic 2026).
+  var CLIMA_VALE = 50 * 60000;
   function cargarAire() {
     try {
       var g = JSON.parse(guardado('aire') || 'null');
-      if (g && g.h && Date.now() - g.t < 3 * HORA_MS) { aire = g.h; return; }
+      if (g && g.h && Date.now() - g.t < CLIMA_VALE) { aire = g.h; return; }
     } catch (e) {}
     if (!window.fetch) return;
     fetch(AIRE_URL).then(function (r) { return r.json(); }).then(function (j) {
@@ -1300,7 +1303,7 @@
   function cargarClima() {
     try {
       var g = JSON.parse(guardado('clima') || 'null');
-      if (g && g.h && g.h.relative_humidity_2m && g.h.wind_gusts_10m && Date.now() - g.t < 3 * HORA_MS) { clima = g.h; return; }
+      if (g && g.h && g.h.relative_humidity_2m && g.h.wind_gusts_10m && g.h.time[0] * 1000 < Date.now() - 4 * DIA && Date.now() - g.t < CLIMA_VALE) { clima = g.h; return; }
     } catch (e) {}
     if (!window.fetch) return;
     fetch(CLIMA_URL).then(function (r) { return r.json(); }).then(function (j) {
@@ -3123,8 +3126,8 @@
   setInterval(function () { if (!document.hidden && cfg.clave && cfg.quien) cargar(); }, 30000);
   setInterval(function () { if (!document.hidden && cfg.clave && cfg.quien) cargarCielo(); }, 60000);
   setInterval(pintar, 20000);
-  setInterval(function () { if (!document.hidden) { cargarClima(); cargarAire(); } }, HORA_MS);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg.clave && cfg.quien) { refrescoVisible = true; cargaDesde = Date.now(); cargar(); } });
+  setInterval(function () { if (!document.hidden) { cargarClima(); cargarAire(); } }, 15 * 60000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg.clave && cfg.quien) { refrescoVisible = true; cargaDesde = Date.now(); cargarClima(); cargarAire(); cargar(); } });
 
   // Panel: que la pantalla no se apague (si el navegador lo permite).
   function mantenerEncendida() {

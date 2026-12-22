@@ -1368,7 +1368,6 @@
     var fresco = !!g && Math.abs(ahora - g.t) < 2 * HORA_MS, k = fresco ? Number(g.codigo) : -1;
     var v = { h: p[0], m: p[1], fase: Math.abs(m - sale) <= 35 ? 'alba' : Math.abs(m - pone) <= 35 ? 'ocaso' : m > sale && m < pone ? 'dia' : 'noche',
               temp: fresco && typeof g.temp === 'number' ? Math.round(g.temp) || 0 : null };
-    try { v.mes = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Madrid', month: 'numeric' }).format(new Date(ahora))); } catch (e) { v.mes = new Date(ahora).getMonth() + 1; }
     v.tiempo = k < 0 ? '' : k >= 95 ? 'tormenta' : (k >= 71 && k <= 77) || k === 85 || k === 86 ? 'nieve' : k >= 51 ? 'lluvia' : k >= 45 ? 'niebla' :
       k === 3 ? 'nublado' : k === 2 ? 'nubes' : 'despejado';
     // Por dónde va el sol (o la luna): 0 = sale, 1 = se pone.
@@ -1398,60 +1397,35 @@
     return { tema: noche ? 'noche' : moja ? 'gris' : 'dia', cielo: cielo, luz: noche ? 2 : moja || v.fase !== 'dia' ? 1 : 0 };
   }
 
-  // La ventana de la cocina (Jesús, 22 dic 2026): el parque de San Antonio, con la hora, el tiempo y la estación de verdad. El
-  // paseo empedrado entre dos filas de árboles, los pinos piñoneros, el abeto oscuro, los bancos, las farolas (se encienden al
-  // oscurecer) y las palomas. Dibujado a partir de fotos. Los árboles del paseo están pelados de diciembre a marzo.
-  function parqueSVG(x, y, a, b, v) {
+  // La ventana de la cocina (Jesús, 22 dic 2026): sencilla como la del salón, pero con unos pinos. La hora y el tiempo, de verdad.
+  function pinosSVG(x, y, a, b, v) {
     var s = '', w = v.tiempo, noche = v.fase === 'noche', nieva = w === 'nieve', moja = w === 'lluvia' || w === 'tormenta', cub = nieva || moja || w === 'nublado' || w === 'niebla';
-    var luz = ambiente(v).luz, mes = v.mes || 6, pelado = mes === 12 || mes <= 3, otono = mes === 10 || mes === 11, osc = noche ? 2 : cub ? 1 : 0;
     function p(d, f, m) { s += '<path d="' + d + '" fill="' + f + '"' + (m ? ' ' + m : '') + '/>'; }
-    function l(d, f, g, m) { p(d, 'none', 'stroke="' + f + '" stroke-width="' + g + '" stroke-linecap="round" stroke-linejoin="round"' + (m ? ' ' + m : '')); }
-    function o(cx, cy, rx, ry, f, m) { s += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '" fill="' + f + '"' + (m ? ' ' + m : '') + '/>'; }
-    var C = function (dia, gris, nox) { return [dia, gris, nox][osc]; };
-    var hoja = otono ? C('#E0A13C', '#B98A45', '#6B5160') : mes === 4 || mes === 5 ? C('#9CCB6B', '#7FA567', '#3F6670') : C('#6FAE5C', '#5F8F5C', '#345A62');
-    var hoja2 = otono ? C('#C9762F', '#A06A3C', '#5A4257') : C('#5A9A50', '#4F7D50', '#2C4C58');
-    var tronco = C('#7A5A44', '#64503F', '#2B2140'), pino = C('#2F6B45', '#2B5A41', '#1B3A44'), pino2 = C('#3E8053', '#376B4C', '#234A50');
-    var cesped = nieva ? C('#fff', '#EEF3F6', '#A9AED0') : pelado || otono ? C('#A9B871', '#8A9A66', '#2D4350') : C('#86BF66', '#6E9C60', '#2A4A4E');
-    p('M0 0H120V64H0Z', noche ? (cub ? '#33254F' : '#241E52') : cub ? (w === 'tormenta' ? '#6E828E' : w === 'lluvia' ? '#92A9B5' : '#C2D0D7') : v.fase === 'dia' ? '#9AD3F0' : v.fase === 'alba' ? '#F8C9AE' : '#F3A67C');
+    function l(d, f, g) { p(d, 'none', 'stroke="' + f + '" stroke-width="' + g + '" stroke-linecap="round"'); }
+    function o(cx, cy, rx, ry, f) { s += '<ellipse cx="' + cx + '" cy="' + cy + '" rx="' + rx + '" ry="' + ry + '" fill="' + f + '"/>'; }
+    var cielo = noche ? (cub ? '#333B4D' : '#1B2B5C') : cub ? (w === 'tormenta' ? '#7C8797' : w === 'lluvia' ? '#8FA3B2' : '#C3CDD4') : v.fase === 'dia' ? '#9AD3F0' : v.fase === 'alba' ? '#F6C9B0' : '#F2A97F';
+    p('M0 0H60V34H0Z', cielo);
     if (!cub) {
-      var ax = +(14 + 92 * v.astro).toFixed(1), ay = +(25 - 14 * Math.sin(Math.PI * v.astro)).toFixed(1);
-      if (noche) { [[9, 9], [27, 16], [44, 6], [63, 13], [79, 7], [96, 17], [112, 8], [54, 21]].forEach(function (q) { o(q[0], q[1], 0.7, 0.7, '#FFF6DF'); }); p('M' + (ax + 1) + ' ' + (ay - 6) + 'a6.5 6.5 0 1 0 5 10a5.6 5.6 0 0 1 -5 -10z', '#FFF0C2'); }
-      else o(ax, ay, 6.5, 6.5, v.fase === 'dia' ? '#FFF6E0' : '#FFE3B0');
+      var ax = +(13 + 34 * v.astro).toFixed(1), ay = +(15 - 8 * Math.sin(Math.PI * v.astro)).toFixed(1);
+      if (noche) { [[4, 5], [13, 9], [23, 4], [34, 9], [44, 4], [55, 8]].forEach(function (q) { o(q[0], q[1], 0.6, 0.6, '#fff'); }); o(ax, ay, 3.2, 3.2, '#FFF0C2'); o(ax + 1.6, ay - 1, 2.8, 2.8, cielo); }
+      else o(ax, ay, 3.6, 3.6, v.fase === 'dia' ? '#FFE27A' : '#F47C3C');
     }
-    if (w && w !== 'despejado' && w !== 'niebla') (w === 'nubes' ? [[66, 10, 0.5]] : [[4, 7, 0.55], [40, 4, 0.6], [80, 8, 0.6]]).forEach(function (q) {
-      p('M4 22a11 11 0 0 1 3 -21a17 17 0 0 1 31 -3a13 13 0 0 1 19 9a8 8 0 0 1 -1 15z', noche ? '#5A4884' : w === 'tormenta' ? '#4C5F6B' : w === 'lluvia' ? '#6B828F' : '#fff', 'transform="translate(' + q[0] + ' ' + q[1] + ') scale(' + q[2] + ')"');
+    if (w === 'nubes' || cub && w !== 'niebla') (w === 'nubes' ? [[43, 8]] : [[8, 7], [24, 5], [38, 7], [53, 5]]).forEach(function (q) {
+      var f = noche ? '#6B7386' : w === 'tormenta' ? '#59616E' : w === 'lluvia' ? '#6F808E' : '#fff';
+      o(q[0], q[1], 6, 2.3, f); o(q[0] - 1.8, q[1] - 1.6, 3, 2.2, f); o(q[0] + 2.2, q[1] - 1.2, 2.6, 2, f);
     });
-    // Al fondo, la arboleda; el césped y el paseo
-    p('M0 40Q8 31 16 35Q24 27 33 34Q42 29 50 35Q60 31 70 35Q78 28 88 34Q98 28 106 34Q114 31 120 37V46H0Z', pelado ? C('#B4A48F', '#93887C', '#3B3158') : hoja2);
-    p('M0 41Q60 37 120 41V64H0Z', cesped);
-    p('M56 40H64L96 64H24Z', nieva ? C('#E6EDF2', '#D5DEE4', '#8F94BC') : C('#D9C7AE', '#B3A794', '#4B4266'));
-    if (!nieva) l('M53.5 43H66.5M48 47H72M41 52H79M33 58H87M60 40V64M57.5 47L50 58M62.5 47L70 58', C('#BCA789', '#978C7B', '#3A3254'), 0.6);
-    if ((otono || mes === 12) && !nieva) [[8, 56], [17, 49], [26, 53], [34, 47], [14, 61], [88, 48], [96, 55], [108, 50], [113, 60], [103, 60], [44, 60], [72, 55]].forEach(function (q, i) { o(q[0], q[1], 1.3, 0.7, i % 2 ? C('#D98A3A', '#B3783F', '#6E5468') : C('#C4602E', '#9A5A38', '#5E4460')); });
-    // Las dos filas de árboles del paseo, de lejos a cerca
-    [[51, 41, 0.35], [69, 41, 0.35], [45, 43, 0.52], [75, 43, 0.52], [36, 47, 0.8], [84, 47, 0.8]].forEach(function (q) {
-      var X = q[0], Y = q[1], k = q[2];
-      function P(dx, dy) { return (X + dx * k).toFixed(1) + ' ' + (Y - dy * k).toFixed(1); }
-      if (pelado) {
-        l('M' + P(0, 0) + 'L' + P(0, 26) + 'M' + P(0, 12) + 'L' + P(-7, 26) + 'M' + P(0, 15) + 'L' + P(7, 29) + 'M' + P(0, 22) + 'L' + P(-3, 35) + 'M' + P(0, 24) + 'L' + P(4, 37) + 'M' + P(-4, 20) + 'L' + P(-11, 25) + 'M' + P(4, 23) + 'L' + P(11, 26), tronco, +(2.2 * k).toFixed(2));
-        if (nieva) l('M' + P(-7, 27) + 'L' + P(-4, 21) + 'M' + P(7, 30) + 'L' + P(4, 24), '#fff', +(1.4 * k).toFixed(2));
-      } else { l('M' + P(0, 0) + 'V' + (Y - 14 * k).toFixed(1), tronco, +(3 * k).toFixed(2)); o(X, +(Y - 24 * k).toFixed(1), +(11 * k).toFixed(1), +(14 * k).toFixed(1), hoja); o(+(X - 3 * k).toFixed(1), +(Y - 19 * k).toFixed(1), +(7 * k).toFixed(1), +(7 * k).toFixed(1), hoja2); }
+    p('M0 34V28Q15 24 30 27T60 26V34Z', nieva ? (noche ? '#AEB8CC' : '#fff') : noche ? '#22405A' : cub ? '#6F9470' : '#7FB57F');
+    // [x, pie, tamaño, detrás]
+    [[25, 28, 0.62, 1], [48, 28, 0.7, 1], [5, 29, 0.75, 1], [16, 31, 1, 0], [39, 31, 0.9, 0], [57, 31, 0.95, 0]].forEach(function (q) {
+      var f = noche ? (q[3] ? '#1D4652' : '#14333F') : cub ? (q[3] ? '#4E7F63' : '#33644C') : q[3] ? '#4F9367' : '#2F7350', g = 'transform="translate(' + q[0] + ' ' + q[1] + ') scale(' + q[2] + ')"';
+      p('M-1 1V-4H1V1Z', noche ? '#2A2440' : '#7A5138', g); p('M0 -21L4.5 -13.5H2.8L6.5 -8H4.3L8 -2.5H-8L-4.3 -8H-6.5L-2.8 -13.5H-4.5Z', f, g);
+      if (nieva) p('M0 -21L3 -16Q0 -17.5 -3 -16ZM2.8 -13.5L5 -10.2Q0 -12.5 -5 -10.2L-2.8 -13.5ZM4.3 -8L6.4 -4.9Q0 -7.5 -6.4 -4.9L-4.3 -8Z', noche ? '#C9D0E2' : '#fff', g);
     });
-    // Farolas y bancos
-    [[42, 51, 13], [78, 51, 13]].forEach(function (q) {
-      if (luz) o(q[0], q[1] - q[2], 8, 8, '#FFD35C', 'opacity=".3"');
-      l('M' + q[0] + ' ' + q[1] + 'V' + (q[1] - q[2] + 2), C('#3C4A50', '#3C4A50', '#17122E'), 1.1); o(q[0], q[1] - q[2], 1.9, 2.2, luz ? '#FFE08A' : '#F4EFE6');
-    });
-    [[28, 55], [84, 55]].forEach(function (q) { l('M' + q[0] + ' ' + q[1] + 'h9M' + q[0] + ' ' + (q[1] - 2.6) + 'h9M' + (q[0] + 1) + ' ' + q[1] + 'v3M' + (q[0] + 8) + ' ' + q[1] + 'v3', C('#8A5B3A', '#6E4F3A', '#30264A'), 1.2); });
-    // A la izquierda, el abeto; a la derecha, los pinos piñoneros
-    l('M11 58V50', tronco, 2.4); p('M11 11L19 26H15.5L22 38H17L25 52H-3L5 38H0L6.5 26H3Z', pino); if (nieva) p('M11 11L16 20Q11 18 6 20ZM17 38L21 46Q11 42 1 46L5 38Q11 36 17 38Z', '#fff');
-    l('M104 60Q101 44 107 27M113 62Q117 45 111 29', C('#A5623F', '#84533B', '#33264C'), 2.8); l('M103 45L95 30', C('#A5623F', '#84533B', '#33264C'), 1.6);
-    o(94, 27, 10, 4.6, pino2); o(110, 23, 15, 7.5, pino); o(104, 19, 9, 5, pino2); if (nieva) { o(109, 17, 12, 2.6, '#fff'); o(94, 23.5, 7, 1.6, '#fff'); }
-    if (!moja && !noche) [[56, 58, 1], [66, 61, -1]].forEach(function (q) { o(q[0], q[1], 2, 1.3, '#7C8894'); o(q[0] + 1.8 * q[2], q[1] - 1.5, 0.9, 0.9, '#5D6873'); });
-    if (moja) l('M12 8l-3 9M27 18l-3 9M41 6l-3 9M56 16l-3 9M71 7l-3 9M86 19l-3 9M100 8l-3 9M115 17l-3 9M19 36l-3 9M48 34l-3 9M77 37l-3 9M107 38l-3 9M34 50l-3 9M63 51l-3 9M93 49l-3 9', '#E3F0FA', 0.9, 'opacity=".85"');
-    if (w === 'tormenta') p('M64 8l-7 13h5l-4 12l12 -16h-5l5 -9z', '#FFD35C');
-    if (nieva) [[8, 14], [20, 30], [33, 12], [46, 26], [58, 10], [68, 28], [82, 14], [92, 38], [106, 10], [116, 30], [26, 48], [54, 46], [76, 56], [100, 54]].forEach(function (q) { o(q[0], q[1], 1.1, 1.1, '#fff'); });
-    if (w === 'niebla') [14, 25, 36, 47].forEach(function (yy, i) { l('M' + (4 + i % 2 * 10) + ' ' + yy + 'H' + (104 + i % 2 * 10), '#fff', 5, 'opacity="' + (noche ? 0.25 : 0.55) + '"'); });
-    return '<svg x="' + x + '" y="' + y + '" width="' + a + '" height="' + b + '" viewBox="0 0 120 64" preserveAspectRatio="xMidYMid slice">' + s + '</svg>';
+    if (moja) l('M7 10l-1.5 4.5M15 14l-1.5 4.5M23 10l-1.5 4.5M32 13l-1.5 4.5M41 10l-1.5 4.5M50 14l-1.5 4.5M57 10l-1.5 4.5M11 22l-1.5 4.5M28 21l-1.5 4.5M46 22l-1.5 4.5', '#E3F0FA', 0.7);
+    if (w === 'tormenta') p('M31 7l-4 7h3l-2 7l7 -9.5h-3l2.5 -4.5z', '#FFD35C');
+    if (nieva) [[6, 13], [12, 6], [22, 15], [30, 9], [34, 20], [45, 13], [52, 18], [56, 10], [27, 24], [10, 23]].forEach(function (q) { o(q[0], q[1], 0.8, 0.8, '#fff'); });
+    if (w === 'niebla') [8, 15, 22, 29].forEach(function (yy, i) { s += '<rect x="' + (3 + i % 2 * 6) + '" y="' + yy + '" width="48" height="2.4" rx="1.2" fill="#fff" opacity="' + (noche ? 0.35 : 0.7) + '"/>'; });
+    return '<svg x="' + x + '" y="' + y + '" width="' + a + '" height="' + b + '" viewBox="0 0 60 34" preserveAspectRatio="xMidYMid slice">' + s + '</svg>';
   }
 
   function casaSVG(c, k) {   // k: sufijo de los «id» (la grande y la de la portada están a la vez en la página)
@@ -1567,10 +1541,10 @@
     if (c.cajas.bano) caja(36, 75);
     cierra();
 
-    // Cocina: la ventana al parque, lámparas, encimera, fregadero, fuegos, lavavajillas, lavadora y cubo
+    // Cocina: la ventana a los pinos, lámparas, encimera, fregadero, fuegos, lavavajillas, lavadora y cubo
     abre(36, 254); suelo(164);
     [54, 102].forEach(function (x) { l('M' + x + ' 0V13', MAD, 1.2); p('M' + (x - 9) + ' 22q1 -10 9 -10t9 10z', luz ? BOMBILLA : '#3C5A66'); });
-    r(3, 5, 42, 36, MAD2, 2); s.push(parqueSVG(5.5, 7.5, 37, 31, v)); l('M24 7.5v31', '#fff', 1.8); r(4, 46, 88, 29, MAD2, 2); r(2, 43, 92, 5, '#F4EFE6', 1.5); l('M30 50v23', MAD, 1); r(21, 44, 18, 2, '#7C8488'); l('M30 43V34h7v3', '#6C757A', 2.2); r(50, 42, 17, 2, '#3A3F42');
+    r(3, 5, 42, 36, MAD2, 2); s.push(pinosSVG(5.5, 7.5, 37, 31, v)); l('M24 7.5v31', '#fff', 1.8); r(4, 46, 88, 29, MAD2, 2); r(2, 43, 92, 5, '#F4EFE6', 1.5); l('M30 50v23', MAD, 1); r(21, 44, 18, 2, '#7C8488'); l('M30 43V34h7v3', '#6C757A', 2.2); r(50, 42, 17, 2, '#3A3F42');
     if (L.descargar) {
       r(70, 50, 22, 25, '#4F5A5E', 2); r(70, 72, 34, 4, '#E8ECEE', 1); [74, 79, 84, 89].forEach(function (x) { o(x, 65, 1.8, 6.5, '#fff'); });
       p('M77 52l1 2l2 1l-2 1l-1 2l-1 -2l-2 -1l2 -1zM87 51l1 2l2 1l-2 1l-1 2l-1 -2l-2 -1l2 -1z', BOMBILLA);
@@ -2451,7 +2425,7 @@
   function pasoCocinaAhora() { var a = Date.now() + desfase; return pasoCocina(datos, a, guardado('lavahoyno') === String(inicioDia5(a))); }
   function resumenCocina() { try { return pasoCocinaAhora().corto; } catch (e) { return ''; } }
 
-  // Los dibujos: 0 el lavavajillas, 1 el fregadero con la ventana al parque de San Antonio, 2 el cubo.
+  // Los dibujos: 0 el lavavajillas, 1 el fregadero con la ventana a los pinos, 2 el cubo.
   function panelCocina(i, e, v) {
     var s = '', am = ambiente(v), T = TONOS[am.tema], an = i === 1 ? 168 : 112;
     function r(x, y, a, b, f, rx) { s += '<rect x="' + x + '" y="' + y + '" width="' + a + '" height="' + b + '" fill="' + f + '"' + (rx ? ' rx="' + rx + '"' : '') + '/>'; }
@@ -2472,7 +2446,7 @@
         if (e.lleno) { p('M22 48q0 -8 13 -8t13 8z', '#fff'); p('M26 40q0 -7 10 -7t10 7z', '#DDE4E7'); p('M60 48v-13h11v13z', '#7FB4DA'); p('M76 48v-10h12v10z', '#E2583E'); }
       }
     } else if (i === 1) {
-      r(8, 6, 118, 72, '#A8744E', 2); s += parqueSVG(12, 10, 110, 61, v); l('M67 10V71', '#fff', 3); r(4, 74, 126, 5, '#F4EFE6', 1);
+      r(8, 6, 118, 72, '#A8744E', 2); s += pinosSVG(12, 10, 110, 61, v); l('M67 10V71', '#fff', 3); r(4, 74, 126, 5, '#F4EFE6', 1);
       var g = function (gr, x) { var a = gr * Math.PI / 180; return 'M147 32l' + (x * Math.sin(a)).toFixed(1) + ' ' + (-x * Math.cos(a)).toFixed(1); };
       o(147, 32, 14, 14, '#264653'); o(147, 32, 11.5, 11.5, '#fff'); l(g((v.h % 12) * 30 + v.m / 2, 5.5), '#26323A', 2.4); l(g(v.m * 6, 8.5), '#26323A', 1.6);
       r(0, 90, 168, 8, '#F4EFE6'); r(0, 98, 168, 40, '#C98F5E'); l('M56 102v32M112 102v32', '#A8744E', 2); r(38, 91, 46, 4, '#7C8488'); l('M66 90V64h-14v7', '#8E999E', 4);

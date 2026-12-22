@@ -1357,6 +1357,46 @@
     });
     return c;
   }
+  // Dónde están de verdad el sol y la luna vistos desde Ávila (Jesús, 22 dic 2026): az desde el norte hacia el este y alt sobre
+  // el horizonte, en grados. De la luna, además, k = parte iluminada (0 nueva, 1 llena) y giro = hacia dónde mira lo iluminado
+  // (0 arriba, 90 a la derecha). Fórmulas cortas de Meeus: medio grado de error como mucho, de sobra para un dibujo.
+  function solYLuna(t) {
+    var G = Math.PI / 180, d = t / 86400000 - 10957.5, lat = 40.66 * G, lst = (280.46062 + 360.98564737 * d - 4.70) * G, ec = 23.439 * G;
+    function sen(x) { return Math.sin(x * G); }
+    function horiz(lon, la) {
+      var x = Math.cos(la) * Math.cos(lon), y = Math.cos(la) * Math.sin(lon) * Math.cos(ec) - Math.sin(la) * Math.sin(ec), z = Math.cos(la) * Math.sin(lon) * Math.sin(ec) + Math.sin(la) * Math.cos(ec);
+      var H = lst - Math.atan2(y, x), c = Math.sqrt(x * x + y * y);
+      return { az: ((Math.atan2(-c * Math.sin(H), z * Math.cos(lat) - c * Math.cos(H) * Math.sin(lat)) / G) % 360 + 360) % 360, alt: Math.asin(z * Math.sin(lat) + c * Math.cos(H) * Math.cos(lat)) / G };
+    }
+    var g = 357.529 + 0.98560028 * d, ls = 280.459 + 0.98564736 * d + 1.915 * sen(g) + 0.02 * sen(2 * g);
+    var L = 218.316 + 13.17639648 * d, M = 134.963 + 13.06499295 * d, F = 93.272 + 13.22935024 * d, D = 297.85 + 12.19074912 * d;
+    var lm = L + 6.289 * sen(M) + 1.274 * sen(2 * D - M) + 0.658 * sen(2 * D) + 0.214 * sen(2 * M) - 0.186 * sen(g) - 0.114 * sen(2 * F);
+    var bm = 5.128 * sen(F) + 0.281 * sen(M + F) + 0.278 * sen(M - F) + 0.173 * sen(2 * D - F);
+    var sol = horiz(ls * G, 0), luna = horiz(lm * G, bm * G), da = (sol.az - luna.az) * G, as = sol.alt * G, al = luna.alt * G;
+    luna.k = (1 - Math.cos(bm * G) * Math.cos((lm - ls) * G)) / 2;
+    luna.giro = Math.atan2(Math.sin(da) * Math.cos(as), Math.sin(as) * Math.cos(al) - Math.cos(as) * Math.sin(al) * Math.cos(da)) / G;
+    luna.alt -= 0.95 * Math.cos(al);   // la luna está cerca: desde el suelo se ve un poco más baja
+    return { sol: sol, luna: luna };
+  }
+  // La luna, con su fase y su inclinación de verdad.
+  function lunaSVG(x, y, r, q, noche) {
+    if (q.k < 0.02) return '';
+    var e = (r * Math.abs(1 - 2 * q.k)).toFixed(2);
+    return '<g transform="translate(' + x.toFixed(1) + ' ' + y.toFixed(1) + ')">' + (noche ? '<circle r="' + r + '" fill="#fff" opacity=".13"/>' : '') +
+      '<path transform="rotate(' + Math.round(q.giro - 90) + ')" d="M0 ' + -r + 'A' + r + ' ' + r + ' 0 0 1 0 ' + r + 'A' + e + ' ' + r + ' 0 0 ' + (q.k > 0.5 ? 1 : 0) + ' 0 ' + -r + 'Z" fill="' + (noche ? '#FFF0C2' : '#fff') + '"' + (noche ? '' : ' opacity=".75"') + '/></g>';
+  }
+  // El sol y la luna en una ventana: mirando al sur, el este queda a la izquierda; al norte, a la derecha. Lo que ese lado no ve, no
+  // sale. Horizonte en yh; arriba del todo (ya), a 75° o más; al norte, a 45°, que por ahí no suben más y los pinos los taparían.
+  function astrosSVG(v, sur, x0, x1, yh, ya, r) {
+    function en(q) {
+      var f = sur ? (q.az - 90) / 180 : ((q.az + 90) % 360) / 180;
+      return q.alt < -2 || f < 0 || f > 1 ? null : [x0 + (x1 - x0) * f, yh - (yh - ya) * Math.min(1, q.alt / (sur ? 75 : 45))];
+    }
+    var s = '', noche = v.fase === 'noche', l = v.luna && en(v.luna), o = !noche && v.sol && en(v.sol);
+    if (l) s += lunaSVG(l[0], l[1], r * 0.9, v.luna, noche);
+    if (o) s += '<circle cx="' + o[0].toFixed(1) + '" cy="' + o[1].toFixed(1) + '" r="' + r + '" fill="' + (v.fase === 'dia' ? '#FFE27A' : '#F47C3C') + '"/>';
+    return s;
+  }
   // Qué se ve por la ventana: hora de Ávila (aunque el móvil esté en otro huso), de día/alba/noche y el tiempo. Con el dato
   // de hace más de 2 h, solo la hora.
   function vistaVentana(g, ahora) {
@@ -1370,8 +1410,10 @@
               temp: fresco && typeof g.temp === 'number' ? Math.round(g.temp) || 0 : null };
     v.tiempo = k < 0 ? '' : k >= 95 ? 'tormenta' : (k >= 71 && k <= 77) || k === 85 || k === 86 ? 'nieve' : k >= 51 ? 'lluvia' : k >= 45 ? 'niebla' :
       k === 3 ? 'nublado' : k === 2 ? 'nubes' : 'despejado';
-    // Por dónde va el sol (o la luna): 0 = sale, 1 = se pone.
-    v.astro = v.fase === 'noche' ? (((m - pone) % DM + DM) % DM) / ((((sale - pone) % DM) + DM) % DM) : Math.max(0, Math.min(1, (m - sale) / (pone - sale)));
+    var a = solYLuna(ahora); v.sol = a.sol; v.luna = a.luna;
+    if (!g || !g.sale) v.fase = a.sol.alt > 5 ? 'dia' : a.sol.alt < -7 ? 'noche' : a.sol.az < 180 ? 'alba' : 'ocaso';
+    // Para el cielo de fuera, por dónde va el sol: 0 = sale, 1 = se pone.
+    v.astro = Math.max(0, Math.min(1, (m - sale) / (pone - sale)));
     return v;
   }
   var TIEMPO_TXT = { tormenta: '⛈️ tormenta', nieve: '🌨️ nieve', lluvia: '🌧️ lluvia', niebla: '🌫️ niebla', nublado: '☁️ nublado', nubes: '⛅ algo de nubes', despejado: 'despejado' };
@@ -1397,7 +1439,7 @@
     return { tema: noche ? 'noche' : moja ? 'gris' : 'dia', cielo: cielo, luz: noche ? 2 : moja || v.fase !== 'dia' ? 1 : 0 };
   }
 
-  // La ventana de la cocina (Jesús, 22 dic 2026): sencilla como la del salón, pero con unos pinos. La hora y el tiempo, de verdad.
+  // La ventana de la cocina (Jesús, 22 dic 2026): sencilla como la del salón, pero con unos pinos. Mira al norte. La hora y el tiempo, de verdad.
   function pinosSVG(x, y, a, b, v) {
     var s = '', w = v.tiempo, noche = v.fase === 'noche', nieva = w === 'nieve', moja = w === 'lluvia' || w === 'tormenta', cub = nieva || moja || w === 'nublado' || w === 'niebla';
     function p(d, f, m) { s += '<path d="' + d + '" fill="' + f + '"' + (m ? ' ' + m : '') + '/>'; }
@@ -1406,9 +1448,8 @@
     var cielo = noche ? (cub ? '#333B4D' : '#1B2B5C') : cub ? (w === 'tormenta' ? '#7C8797' : w === 'lluvia' ? '#8FA3B2' : '#C3CDD4') : v.fase === 'dia' ? '#9AD3F0' : v.fase === 'alba' ? '#F6C9B0' : '#F2A97F';
     p('M0 0H60V34H0Z', cielo);
     if (!cub) {
-      var ax = +(13 + 34 * v.astro).toFixed(1), ay = +(15 - 8 * Math.sin(Math.PI * v.astro)).toFixed(1);
-      if (noche) { [[4, 5], [13, 9], [23, 4], [34, 9], [44, 4], [55, 8]].forEach(function (q) { o(q[0], q[1], 0.6, 0.6, '#fff'); }); o(ax, ay, 3.2, 3.2, '#FFF0C2'); o(ax + 1.6, ay - 1, 2.8, 2.8, cielo); }
-      else o(ax, ay, 3.6, 3.6, v.fase === 'dia' ? '#FFE27A' : '#F47C3C');
+      if (noche) [[4, 5], [13, 9], [23, 4], [34, 9], [44, 4], [55, 8]].forEach(function (q) { o(q[0], q[1], 0.6, 0.6, '#fff'); });
+      s += astrosSVG(v, false, 8, 52, 20, 4, 3.6);
     }
     if (w === 'nubes' || cub && w !== 'niebla') (w === 'nubes' ? [[43, 8]] : [[8, 7], [24, 5], [38, 7], [53, 5]]).forEach(function (q) {
       var f = noche ? '#6B7386' : w === 'tormenta' ? '#59616E' : w === 'lluvia' ? '#6F808E' : '#fff';
@@ -1416,7 +1457,7 @@
     });
     p('M0 34V28Q15 24 30 27T60 26V34Z', nieva ? (noche ? '#AEB8CC' : '#fff') : noche ? '#22405A' : cub ? '#6F9470' : '#7FB57F');
     // [x, pie, tamaño, detrás]
-    [[25, 28, 0.62, 1], [48, 28, 0.7, 1], [5, 29, 0.75, 1], [16, 31, 1, 0], [39, 31, 0.9, 0], [57, 31, 0.95, 0]].forEach(function (q) {
+    [[25, 28, 0.5, 1], [48, 28, 0.56, 1], [5, 29, 0.6, 1], [16, 31, 0.84, 0], [39, 31, 0.74, 0], [57, 31, 0.8, 0]].forEach(function (q) {
       var f = noche ? (q[3] ? '#1D4652' : '#14333F') : cub ? (q[3] ? '#4E7F63' : '#33644C') : q[3] ? '#4F9367' : '#2F7350', g = 'transform="translate(' + q[0] + ' ' + q[1] + ') scale(' + q[2] + ')"';
       p('M-1 1V-4H1V1Z', noche ? '#2A2440' : '#7A5138', g); p('M0 -21L4.5 -13.5H2.8L6.5 -8H4.3L8 -2.5H-8L-4.3 -8H-6.5L-2.8 -13.5H-4.5Z', f, g);
       if (nieva) p('M0 -21L3 -16Q0 -17.5 -3 -16ZM2.8 -13.5L5 -10.2Q0 -12.5 -5 -10.2L-2.8 -13.5ZM4.3 -8L6.4 -4.9Q0 -7.5 -6.4 -4.9L-4.3 -8Z', noche ? '#C9D0E2' : '#fff', g);
@@ -1469,7 +1510,10 @@
       if (noche) {
         [[24, 96], [58, 60], [92, 104], [120, 70], [150, 92], [182, 56], [214, 78], [246, 58], [330, 112], [366, 88], [350, 56], [300, 64], [40, 134], [372, 136], [-60, 70], [-140, 120], [-230, 60], [-330, 105], [450, 66], [530, 118], [620, 72], [720, 110]]
           .forEach(function (q, i) { o(q[0], q[1], i % 3 ? 1 : 1.7, i % 3 ? 1 : 1.7, '#FFF6DF'); });
-        p('M' + (ax + 4) + ' ' + (ay - 18) + 'a19 19 0 1 0 14 29a16 16 0 0 1 -14 -29z', '#FFF0C2');
+        if (v.luna && v.luna.alt > 0) {   // la misma luna que en las ventanas; aquí, siempre por encima del tejado
+          var fl = Math.max(0, Math.min(1, (v.luna.az - 90) / 180));
+          s.push(lunaSVG(34 + 322 * fl, 122 - 58 * Math.sin(Math.PI * fl), 19, v.luna, true));
+        }
       } else { o(ax + 1.5, ay + 2.5, 24, 24, '#000', 'opacity=".12"'); o(ax, ay, 24, 24, v.fase === 'dia' ? '#FFF6E0' : '#FFE3B0'); }
     }
     if (w === 'nubes' || cubierto && w !== 'niebla') (w === 'nubes' ? [[30, 72, 1], [214, 60, 0.75], [-150, 80, 1.1], [500, 70, 1]] : [[22, 72, 1.1], [112, 62, 0.9], [196, 58, 0.8], [270, 72, 1.25], [-90, 70, 1.2], [-230, 86, 1], [420, 66, 1], [540, 84, 1.3]]).forEach(function (q) {
@@ -1561,14 +1605,13 @@
     if (c.cajas.cocina) caja(38, 75);
     cierra();
 
-    // Salón: la ventana con la cuerda de fuera, sofá, mesa, Ramona, reloj en hora y lámpara de pie
+    // Salón: la ventana (al sur) con la cuerda de fuera, sofá, mesa, Ramona, reloj en hora y lámpara de pie
     abre(206, 254); suelo(148);
     r(6, 8, 58, 40, MAD2, 2);
     r(9, 11, 52, 34, noche ? (cubierto ? '#333B4D' : '#1B2B5C') : cubierto ? (w === 'tormenta' ? '#7C8797' : w === 'lluvia' ? '#8FA3B2' : '#C3CDD4') : v.fase === 'dia' ? '#9AD3F0' : v.fase === 'alba' ? '#F6C9B0' : '#F2A97F');
     if (!cubierto) {
-      var bx = +(14 + 42 * v.astro).toFixed(1), by = +(32 - 14 * Math.sin(Math.PI * v.astro)).toFixed(1);
-      if (noche) { [[15, 15], [24, 26], [30, 14], [43, 24], [49, 14], [57, 21]].forEach(function (q) { o(q[0], q[1], 0.8, 0.8, '#fff'); }); o(bx, by, 4, 4, '#FFF0C2'); o(bx + 2, by - 1.2, 3.4, 3.4, '#1B2B5C'); }
-      else o(bx, by, 4.5, 4.5, v.fase === 'dia' ? '#FFE27A' : '#F47C3C');
+      if (noche) [[15, 15], [24, 26], [30, 14], [43, 24], [49, 14], [57, 21]].forEach(function (q) { o(q[0], q[1], 0.8, 0.8, '#fff'); });
+      s.push(astrosSVG(v, true, 14, 56, 37, 16, 4.5));
     }
     if (w === 'nubes' || cubierto && w !== 'niebla') (w === 'nubes' ? [[47, 19]] : [[18, 16], [34, 14], [51, 17]]).forEach(function (q) {
       var f = noche ? '#6B7386' : w === 'tormenta' ? '#59616E' : w === 'lluvia' ? '#6F808E' : '#fff';
@@ -2263,8 +2306,8 @@
       if (e.lista) { p('M40 112q8 -12 16 -6q10 -8 17 4q-4 12 -17 12q-12 0 -16 -10z', '#E2583E'); p('M48 114q8 -6 18 0q-3 8 -9 8q-7 0 -9 -8z', '#F2B632'); }
     } else if (i === 1) {
       var cub = moja || w === 'nublado' || w === 'nieve' || w === 'niebla';
-      r(0, 0, 112, 150, noche ? (cub ? '#33254F' : '#2A2358') : moja ? '#9FB4C0' : cub ? '#B7C9D2' : '#9AD3F0');
-      if (!cub) { if (noche) { o(88, 26, 11, 11, '#FFF0C2'); o(93, 22, 10, 10, '#2A2358'); o(24, 22, 1.4, 1.4, '#fff'); o(52, 36, 1.4, 1.4, '#fff'); o(40, 14, 1, 1, '#fff'); } else o(88, 26, 13, 13, '#FFF6E0'); }
+      r(0, 0, 112, 150, noche ? (cub ? '#33254F' : '#2A2358') : moja ? '#9FB4C0' : cub ? '#B7C9D2' : v.fase === 'dia' ? '#9AD3F0' : v.fase === 'alba' ? '#F6C9B0' : '#F2A97F');
+      if (!cub) { if (noche) { o(24, 22, 1.4, 1.4, '#fff'); o(52, 36, 1.4, 1.4, '#fff'); o(40, 14, 1, 1, '#fff'); } s += astrosSVG(v, true, 18, 94, 112, 18, 11); }
       p('M0 128q28 -22 56 -6t56 -4v32h-112z', w === 'nieve' ? '#E9EFF2' : T.medio); p('M4 118v-20h4v-5h5v5h4v-5h5v5h4v20z', T.muro); p('M86 116v-18h4v-5h5v5h4v-5h5v5h4v20z', T.muro);
       if (cub) [[52, 14, 1], [10, 20, 0.7]].forEach(function (q) { p('M4 22a11 11 0 0 1 3 -21a17 17 0 0 1 31 -3a13 13 0 0 1 19 9a8 8 0 0 1 -1 15z', moja && !noche ? '#5E7F8E' : T.nube, 'transform="translate(' + q[0] + ' ' + q[1] + ') scale(' + q[2] + ')"'); });
       if (moja) l('M72 42l-4 10M86 42l-4 10M98 42l-4 10', '#fff');

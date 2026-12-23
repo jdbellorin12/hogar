@@ -55,7 +55,7 @@
   @keyframes cae { to { transform:translateY(120px); } }
   .hoja .casag svg { display:block; width:100%; max-width:560px; max-height:52vh; margin:0 auto; border-radius:4px; }
   #rapidos { display:flex; gap:10px; flex-wrap:wrap; padding:4px 12px 8px; }
-  .rapido { flex:1 1 150px; text-align:left; font-weight:600; }
+  .rapido { flex:1 1 100px; text-align:left; font-weight:600; }
   .rapido small { display:block; font-weight:400; color:var(--suave); font-size:.8em; }
   #esperas { padding:0 12px; }
   #avisos { padding:0 12px; }
@@ -170,6 +170,24 @@
   .marcas button::before { content:''; flex:none; width:26px; height:26px; line-height:26px; border-radius:5px; box-shadow:inset 0 0 0 2px var(--suave); text-align:center; font-weight:700; }
   .marcas button[aria-checked=true]::before { content:'✓'; background:var(--okT); color:var(--fondo); box-shadow:none; }
   .marcas span { flex:1; } .marcas small { color:var(--suave); }
+  /* Limpieza del domingo y cubos (23 dic 2026) */
+  .progreso { height:10px; border-radius:5px; background:var(--hueco); overflow:hidden; margin-top:8px; }
+  .progreso i { display:block; height:100%; background:var(--ok); transition:width .4s; }
+  .polvo { transition:opacity .6s; }
+  .casal { position:sticky; top:-18px; z-index:1; margin:0 -16px; padding:0 16px 8px; background:var(--fondo); }
+  .casal svg { display:block; width:100%; max-height:30vh; border-radius:4px; }
+  .hoja h3.cu { display:flex; justify-content:space-between; align-items:baseline; margin:16px 2px 0; }
+  .hoja h3.cu small { font-weight:400; color:var(--suave); }
+  .hoja h3.cu + .marcas { margin-top:6px; }
+  .marcas .lim { min-height:52px; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+  .marcas .lim small { display:block; font-size:.84em; }
+  .marcas .lim[aria-checked=true] span { color:var(--suave); }
+  .cubos { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:6px; }
+  .cubo { background:var(--tarjeta); border-radius:4px; box-shadow:var(--sombra); padding:10px; text-align:center; }
+  .cubo .ver { display:block; width:100%; padding:0; border:0; background:none; box-shadow:none; color:var(--tinta); }
+  .cubo svg { display:block; width:84px; margin:0 auto 4px; }
+  .cubo b { display:block; font-weight:600; } .cubo small { display:block; min-height:2.6em; color:var(--suave); font-size:.86em; }
+  .cubo .baja { width:100%; margin-top:6px; min-height:46px; font-weight:600; }
   .tiempo { background:var(--tarjeta); border-radius:4px; box-shadow:var(--sombra); padding:12px 12px 6px; margin-top:14px; }
   .tiempo h3 { margin:0 0 8px; font-size:1.1em; }
   .tiempo .tira { display:flex; gap:8px; overflow-x:auto; margin:0 -12px; padding:2px 12px 10px; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
@@ -1316,7 +1334,7 @@
   // se propone poner el lavavajillas si no se ha puesto en el día. saltar: «Hoy no». → { id, titulo, texto, corto, lista:
   // [{ id, nombre, on, det }], noche, comida, lavando, limpio }; id: 'lista' | 'una' (una sola cosa) | 'aldia'.
   var COCINA_NOCHE_H = 21, COCINA_FIJAS = ['descargar', 'platos', 'lavavajillas', 'cocina', 'fregar', 'basura'];
-  var COCINA_UNA = { descargar: 'Descarga el lavavajillas', platos: 'Carga el lavavajillas', lavavajillas: 'Pon el lavavajillas', cocina: 'Limpia la cocina', fregar: 'Queda fregar a mano', basura: 'Tira las basuras' };
+  var COCINA_UNA = { descargar: 'Descarga el lavavajillas', platos: 'Carga el lavavajillas', lavavajillas: 'Pon el lavavajillas', cocina: 'Limpia la cocina', fregar: 'Queda fregar a mano', basura: 'Baja el orgánico' };
   function inicioDia5(ahora) { var d = new Date(ahora); d.setHours(d.getHours() - 5); d.setHours(5, 0, 0, 0); return d.getTime(); }
   function cocinaDeNoche(ahora) { var h = new Date(ahora).getHours(); return h >= COCINA_NOCHE_H || h < 5; }
   function pasoCocina(d, ahora, saltar) {
@@ -1333,7 +1351,7 @@
     if (noche && !lavando && !saltar && tl < inicioDia5(ahora) || noche && !lavando && platos) pon('lavavajillas', 'Ponerlo en marcha', true);
     if (cocina) pon('cocina', 'Limpiar la cocina', true, min(cocina));
     if (fregar) pon('fregar', 'Fregar a mano', true, min(fregar));
-    if (basura) pon('basura', 'Tirar las basuras', false, 'toca hoy');
+    if (basura) pon('basura', 'Bajar el orgánico', false, 'toca hoy');
     var r = { lista: l, noche: noche, comida: tc, lavando: lavando, limpio: limpio, recoger: !!(platos || cocina || fregar) };
     var si = l.filter(function (x) { return x.on; }), hc = new Date(tc).getHours(), cena = hc >= 19 || hc < 5;
     if (!l.length) {
@@ -1345,7 +1363,7 @@
     }
     if (si.length <= 1) {
       var u = si[0] || l[0];
-      r.id = 'una'; r.una = u.id; r.titulo = COCINA_UNA[u.id]; r.corto = { descargar: 'descargar', platos: 'cargar', lavavajillas: 'pon el lavavajillas', cocina: 'por limpiar', fregar: 'queda fregar', basura: 'tirar basuras' }[u.id];
+      r.id = 'una'; r.una = u.id; r.titulo = COCINA_UNA[u.id]; r.corto = { descargar: 'descargar', platos: 'cargar', lavavajillas: 'pon el lavavajillas', cocina: 'por limpiar', fregar: 'queda fregar', basura: 'bajar el orgánico' }[u.id];
       r.texto = u.id === 'descargar' ? (ahora - tl > 36 * HORA_MS ? 'Ya está seco.' : 'Se puso ' + (inicioDia5(tl) === inicioDia5(ahora) ? 'hoy' : cocinaDeNoche(tl) ? 'anoche' : 'ayer') + ' a las ' + hhmm2(tl) + ' y ya está seco.') :
         u.id === 'lavavajillas' ? 'Hoy aún no se ha puesto.' : u.id === 'basura' ? 'Toca hoy.' : 'Es lo que falta.';
       if (r.lavando && u.id !== 'descargar') r.texto += ' El lavavajillas, a descargar ' + diaDe(de.hasta, ahora) + 'a las ' + hhmm2(de.hasta) + '.';
@@ -1422,8 +1440,19 @@
   // «Lo que haya»: { lio: { id: 1 }, cajas: { cuarto: 1 }, cuerda, plegable, arena } → SVG.
   var CUARTOS = [[/carmen/i, 'carmen'], [/principal|dormitorio/i, 'principal'], [/ba[ñn]o/i, 'bano'], [/cocina/i, 'cocina']];
   var CON_DIBUJO = ['cama', 'silla', 'aspirar-bano', 'arena', 'platos', 'cocina', 'fregar', 'descargar', 'basura', 'sacar-ropa', 'poner-lavadora',
-                    'destender-salon', 'destender-carmen', 'calefactor-on', 'calefactor-off', 'ventilar', 'mesa', 'ramona'];
-  function dibujoDe(id) { return /^despejar-la-mesa/.test(id) ? 'mesa' : /ramona/.test(id) ? 'ramona' : id; }
+                    'destender-salon', 'destender-carmen', 'calefactor-on', 'calefactor-off', 'ventilar', 'mesa', 'ramona', 'cubo-bano'];
+  function dibujoDe(id) { return /^despejar-la-mesa/.test(id) ? 'mesa' : /ramona/.test(id) ? 'ramona' : /^cubo-(?!bano)/.test(id) ? 'basura' : id; }
+  // El polvo de cada cuarto: la parte de su limpieza que falta (0 limpio, 1 sin empezar). Aspirar y fregar pesan en todos.
+  var POLVO = { principal: ['sabanas', 'polvo'], carmen: ['polvo'], bano: ['bano', 'bano', 'toallas'], cocina: ['encimera', 'mantel', 'compra', 'campana', 'lavavajillas'], salon: ['sofa', 'polvo'] };
+  function polvoDe(l) {
+    var r = {}, falta = {}, hay = {};
+    ((l && l.items) || []).forEach(function (x) { if (x.cuenta) { hay[x.id] = 1; if (!x.t) falta[x.id] = 1; } });
+    Object.keys(POLVO).forEach(function (k) {
+      var ids = POLVO[k].concat(['aspirar', 'aspirar', 'fregar']).map(function (x) { return 'dom-' + x; }).filter(function (x) { return hay[x]; });
+      r[k] = ids.length ? ids.filter(function (x) { return falta[x]; }).length / ids.length : 0;
+    });
+    return r;
+  }
   function estadoCasa(d) {
     var hay = d.estadoTendederos || {};   // 'sitio' o 'lleno': hay ropa colgada
     var c = { lio: {}, cajas: {}, cuerda: !!hay.salon && hay.salon !== 'libre', plegable: !!hay.carmen && hay.carmen !== 'libre',
@@ -1431,6 +1460,7 @@
     (d.tareas || []).forEach(function (t) {
       if (t.mia || estado(t) === 'ok') return;
       c.n++;
+      if (t.tipo === 'limpieza') { c.polvo = polvoDe(d.limpieza); return; }
       var x = dibujoDe(t.id);
       if (CON_DIBUJO.indexOf(x) >= 0) { c.lio[x] = 1; return; }
       var q = CUARTOS.filter(function (r) { return r[0].test(t.lugar || ''); })[0];
@@ -1663,6 +1693,7 @@
     p('M66 53H94Q92 63 80 63Q68 63 66 53Z', '#fff'); r(77.5, 62, 5, 13, '#fff'); r(97, 26, 8, 18, '#E2583E');
     if (c.arena) { p('M86 65H106L104 75H88Z', '#4E7F96'); r(88, 63, 16, 3, '#E8DCC0'); if (L.arena) { o(92, 62, 3, 2, '#7A5C3E'); o(99, 61.5, 3.5, 2.2, '#7A5C3E'); l('M92 57q-2 -3 0 -6M100 56q-2 -3 0 -6', '#7D8C55', 1.2); l('M84 73h.1M81 75h.1M85 76h.1', '#C9B58A', 2.2); } }
     if (L['aspirar-bano']) { [[67, 74, 5], [59, 76, 3.5], [74, 76, 3], [30, 76.5, 3.5]].forEach(function (q) { o(q[0], q[1], q[2] * 1.3, q[2] * 0.8, '#7F8883'); }); l('M62 71q3 -4 6 0M69 72q3 -3 5 0', '#5F6763', 1); }
+    if (L['cubo-bano']) { o(70, 65, 5, 3.4, '#fff'); o(67, 63.5, 2.6, 2.2, '#DDE4E7'); p('M63 66H77L75.5 76H64.5Z', '#5F6F75'); o(61, 75.5, 2.2, 1.6, '#fff'); }
     if (c.cajas.bano) caja(36, 75);
     cierra();
 
@@ -1720,6 +1751,12 @@
     p('M112 64h15l-2.5 11h-10z', '#C8703F');
     cierra();
 
+    // Limpieza del domingo: polvo que se va según se marca.
+    if (c.polvo) ['principal', 'carmen', 'bano', 'cocina', 'salon'].forEach(function (n, i) {
+      var q = SITIOS[i], m = '';
+      for (var j = 0; j < 9; j++) m += '<ellipse cx="' + (q[2] * (j + 0.6) / 9).toFixed(1) + '" cy="' + (j % 3 === 1 ? 22 + j * 4 : 73 + j % 2 * 3) + '" rx="' + (j % 3 === 1 ? 3 : 7) + '" ry="' + (j % 3 === 1 ? 2 : 3) + '" fill="#6D5A48"/>';
+      s.push('<g class="polvo" data-polvo="' + n + '" style="opacity:' + c.polvo[n].toFixed(2) + '" transform="translate(' + q[0] + ' ' + q[1] + ')"><rect width="' + q[2] + '" height="' + q[3] + '" fill="#7A6650" opacity=".38"/>' + m + '</g>');
+    });
     if (luz) SITIOS.forEach(function (q, i) { s.push('<g transform="translate(' + q[0] + ' ' + q[1] + ')"><rect width="' + q[2] + '" height="' + q[3] + '" fill="url(#g' + k + i + ')"/></g>'); });
     if (w === 'niebla') [[-900, 150], [-900, 196], [-900, 300]].forEach(function (q, i) { r(q[0], q[1], 2200, 26 - i * 4, '#fff', 0, 'opacity="' + (noche ? 0.12 : 0.28) + '"'); });
 
@@ -1807,6 +1844,7 @@
     document.body.className = cfg.quien === 'panel' ? 'panel' : '';
     pintarInfo();
     if (!datos) return;
+    refrescarHoja();
     var ahora = Date.now() + desfase;
     var est = { libres: datos.tendederos };
     try { est = estadoColada(datos, clima, aire, ahora, datos.avisos, datos.ajusteSecado); } catch (e) {}
@@ -1820,7 +1858,7 @@
       }
       return '<button class="rapido" data-id="' + esc(e.id) + '">' + (ICONOS[e.id] || '•') + ' ' + esc(e.nombre) +
         (e.ultima ? '<small>' + cuando(e.ultima) + '</small>' : '') + '</button>';
-    }).join('');
+    }).join('') + (cubosAhora().length ? '<button class="rapido" data-hub="cubos">Cubos<small>' + esc(resumenCubos()) + '</small></button>' : '');
     var sinAviso = enGAS && WEB_FUERA && urlBase && cfg.clave && cfg.quien && !quienTemporal ? '<a class="aviso" target="_top" href="' + esc(WEB_FUERA + '#' +
       ['clave=' + encodeURIComponent(cfg.clave), 'quien=' + encodeURIComponent(cfg.quien), cfg.firma ? 'firma=' + cfg.firma : '', 'api=' + encodeURIComponent(urlBase)]
         .filter(Boolean).join('&')) + '">✨ Abrir sin el aviso de Google ›</a>' : '';
@@ -1850,7 +1888,7 @@
       return x;
     }).sort(porUrgencia);
     // La casa, con lo mismo que se ve en la lista. De viaje, tal cual quedó: sin nada por medio.
-    casa = estadoCasa({ tareas: lista, todas: datos.todas, estadoTendederos: datos.estadoTendederos });
+    casa = estadoCasa({ tareas: lista, todas: datos.todas, estadoTendederos: datos.estadoTendederos, limpieza: datos.limpieza });
     casa.vista = vistaVentana(cielo, ahora);
     var w = casa.vista.tiempo;
     var h = casaSVG(casa) + (w === 'lluvia' || w === 'tormenta' ? '<div class="cae"></div>' : w === 'nieve' ? '<div class="cae nieve"></div>' : '') + (!lista.some(function (t) { return estado(t) !== 'ok'; }) ? '<p>💚 Todo en orden</p>' : '');
@@ -1872,10 +1910,13 @@
       else if (t.tipo === 'diaria') {
         txt = t.hechaHoy ? (new Date(t.ultima).toDateString() === new Date(ahora).toDateString() ? '✓ hoy' : '✓') : 'hoy';
         det.push(t.hechaHoy ? cuando(t.ultima) + (t.quien ? ' · ' + esc(t.quien) : '') : 'cada día');
+      } else if (t.tipo === 'limpieza') {
+        var lim = datos.limpieza || { n: 0, h: 0 };
+        txt = t.hechaHoy ? '✓' : ''; det.push(esc(fraseLimpieza(lim, ahora)));
       } else {
-        txt = t.ultima ? hace(ahora - t.ultima) : 'nunca';
+        txt = t.ultima ? hace(ahora - t.ultima) : cuboDe(t.id) ? '' : 'nunca';
         if (t.ultima) det.push(cuando(t.ultima) + (t.quien ? ' · ' + esc(t.quien) : ''));
-        det.push('cada ' + t.cada + ' d');
+        det.push(cuboDe(t.id) ? 'se llena en ' + diasTxt(t.cada) : 'cada ' + t.cada + ' d');
       }
       if (t.lugar) det.push(esc(t.lugar));
       if (t.medias && t.medias.length) {   // de los dos, a medias: «✋ Jesús ya · falta Carmen»
@@ -1885,7 +1926,7 @@
       var dur = t.min ? '<span class="dur">⏱ ' + esc(String(t.min)) + "'</span>" : '';
       return '<div class="t ' + estado(t) + '" data-id="' + esc(t.id) + '"><div class="barra">' + sello(estado(t)) + '</div>' +
         '<div class="cuerpo"><div class="nombre">' + (t.mia ? '<span title="Solo tuya">🔒</span> ' : '') + esc(t.nombre) + dur + '</div><div class="det">' + det.join(' · ') + '</div>' +
-        (t.clima ? '<div class="det clima">' + esc(t.clima) + '</div>' : '') + '</div>' +
+        (t.clima ? '<div class="det clima">' + esc(t.clima) + '</div>' : '') + (t.tipo === 'limpieza' && lim.n ? barraLimpieza(lim) : '') + '</div>' +
         '<div class="hace">' + txt + '</div></div>';
     }).join('');
   }
@@ -1976,6 +2017,7 @@
     return !hoy || !!buscarEn(datos.esperas, t.id) || !!(x && toca(x));
   }
   function preguntarHecha(id, quienYa) {
+    if (id === 'limpieza') return abrirLimpieza();
     var t = tarea(id);
     if (!t) { avisar('⚠️ No encuentro esa tarea'); return; }
     if (fichaId !== id) uso('ficha', id);
@@ -2589,11 +2631,11 @@
 
   // ---------- Cocina (11 dic 2026) ----------
   // El botón «🍽️ Cocina» reúne «Hemos comido / cenado» y «Lavavajillas en marcha» con el estado del lavavajillas y
-  // todas las tareas de la Cocina (cargar, descargar, limpiar, basuras… y las que se añadan con ese lugar).
+  // todas las tareas de la Cocina (cargar, descargar, limpiar, el orgánico… y las que se añadan con ese lugar).
   var COCINA_EVENTOS = ['comida', 'lavavajillas'], NO_COCINA = ['sacar-ropa'];   // la colada va en su botón
   function buscarEn(lista, id) { return (lista || []).filter(function (x) { return x.id === id; })[0]; }
   function tareasCocina() {
-    return (datos.todas || []).filter(function (t) { return t.lugar === 'Cocina' && t.tipo !== 'evento' && NO_COCINA.indexOf(t.id) < 0; });
+    return (datos.todas || []).filter(function (t) { return t.lugar === 'Cocina' && t.tipo !== 'evento' && NO_COCINA.indexOf(t.id) < 0 && t.tipo !== 'limpieza' && !/^cubo-/.test(t.id); });
   }
   function pasoCocinaAhora() { var a = Date.now() + desfase; return pasoCocina(datos, a, guardado('lavahoyno') === String(inicioDia5(a))); }
   function resumenCocina() { try { return pasoCocinaAhora().corto; } catch (e) { return ''; } }
@@ -2648,7 +2690,7 @@
         PERSONAS.map(function (p) { return '<button class="grande prin" ' + attr + ' data-q="' + esc(p) + '">' + esc(p) + '</button>'; }).join('');
     }
     var b1 = q.id === 'aldia' ? '<button class="grande prin" data-comida>Hemos ' + (h >= 19 || h < 5 ? 'cenado' : 'comido') + ' en casa</button>' :
-      grandes(enLista ? (q.noche ? 'Cocina cerrada' : 'Recogido') : { descargar: 'Descargado', platos: 'Cargado', lavavajillas: 'En marcha', cocina: 'Limpia', fregar: 'Fregado', basura: 'Tiradas' }[q.una], 'data-listo');
+      grandes(enLista ? (q.noche ? 'Cocina cerrada' : 'Recogido') : { descargar: 'Descargado', platos: 'Cargado', lavavajillas: 'En marcha', cocina: 'Limpia', fregar: 'Fregado', basura: 'Bajado' }[q.una], 'data-listo');
     if (q.id !== 'aldia' && !(datos.viajeros || []).length) b2.push(sec('data-listo data-q="' + esc(LOS_DOS) + '"', 'Lo hemos hecho los dos'));
     if (una) {
       if (q.una === 'descargar' && pte('descargar')) b2.push(sec('data-mojado', 'Aún está mojado'));
@@ -2660,7 +2702,7 @@
       if (!q.lavando) b2.push(sec('data-lleno', 'Está lleno: lo pongo'));
       if (h < 19) b2.push(sec('data-noche', 'Para la noche'));
     }
-    if (q.id === 'aldia') { if (!q.lavando) b2.push(sec('data-lava', 'Pongo el lavavajillas')); b2.push(sec('data-tarea="basura"', 'He tirado la basura')); }
+    if (q.id === 'aldia') { if (!q.lavando) b2.push(sec('data-lava', 'Pongo el lavavajillas')); b2.push(sec('data-tarea="basura"', 'He bajado el orgánico')); }
     else if (ahora - q.comida > 2 * HORA_MS) b2.push(sec('data-comida', 'Hemos ' + (h >= 19 || h < 5 ? 'cenado' : 'comido') + ' en casa'));
     // Las que habéis añadido vosotros con lugar «Cocina».
     tareasCocina().forEach(function (t) { if (COCINA_FIJAS.indexOf(t.id) < 0) b2.push(sec('data-tarea="' + esc(t.id) + '"', (t.mia ? '🔒 ' : '') + esc(t.nombre) + (pte(t.id) ? ' · toca' : ''))); });
@@ -2668,7 +2710,7 @@
     abrir('<h2>Cocina</h2><div class="paneles coc">' +
       '<button data-panel="lava">' + panelCocina(0, { limpio: q.limpio, on: q.lavando, lleno: !!lvPend && !q.limpio }, v) + '<b>Lavavajillas</b><small>' + (q.limpio ? 'limpio y seco' : q.lavando ? 'en marcha' : lvPend ? 'por poner' : 'vacío') + '</small></button>' +
       '<button data-tarea="cocina">' + panelCocina(1, { platos: hay('platos') || enc === 'para la noche', cocina: hay('cocina'), fregar: hay('fregar') }, v) + '<b>Fregadero</b><small>' + enc + '</small></button>' +
-      '<button data-tarea="basura">' + panelCocina(2, { llena: hay('basura') || pte('basura') }, v) + '<b>Basura</b><small>' + (hay('basura') || pte('basura') ? 'toca hoy' : faltaB > 1 ? 'en ' + faltaB + ' días' : faltaB === 1 ? 'toca mañana' : 'al día') + '</small></button></div>' +
+      '<button data-tarea="basura">' + panelCocina(2, { llena: hay('basura') || pte('basura') }, v) + '<b>Orgánico</b><small>' + (hay('basura') || pte('basura') ? 'toca hoy' : faltaB > 1 ? 'en ' + faltaB + ' días' : faltaB === 1 ? 'toca mañana' : 'al día') + '</small></button></div>' +
       '<div class="frase"><h3>' + esc(q.titulo) + '</h3><p>' + esc(q.texto) + '</p></div>' +
       (enLista ? '<div class="marcas">' + q.lista.map(function (x) { return '<button role="checkbox" data-m="' + x.id + '" aria-checked="' + x.on + '"><span>' + esc(x.nombre) + '</span><small>' + esc(x.det) + '</small></button>'; }).join('') + '</div>' : '') +
       '<div class="fila">' + b1 + '</div>' + (b2.length ? '<div class="fila">' + b2.join('') + '</div>' : '') +
@@ -2705,6 +2747,168 @@
       if (de('noche')) return apuntarCocina([], q.lista.filter(function (x) { return ['platos', 'cocina', 'fregar'].indexOf(x.id) >= 0; }).map(function (x) { return x.id; }), yo, '');
     };
   }
+  // ---------- cubos de basura (23 dic 2026) ----------
+  // Cada uno a su ritmo; cuánto tarda en llenarse lo aprende el servidor (ritmoCubo_) cada vez que se baja.
+  var CUBOS = [['basura', 'Orgánico', '#8A5A3B', 'Cocina'], ['cubo-plastico', 'Plástico', '#E9B824', 'Cocina'], ['cubo-carton', 'Cartón', '#3F7FB5', 'Cocina'],
+               ['cubo-cristal', 'Cristal', '#3F9A5B', 'Cocina'], ['cubo-bano', 'Papelera', '#9A8672', 'Baño']];
+  function cuboDe(id) { return CUBOS.filter(function (c) { return c[0] === id; })[0]; }
+  function diasTxt(n) { return fmtNum(n) + (n === 1 ? ' día' : ' días'); }
+  function cubosAhora() {
+    return CUBOS.map(function (c) {
+      var t = buscarEn(datos.tareas, c[0]), e = buscarEn(datos.esperas, c[0]), d = buscarEn(datos.todas, c[0]);
+      if (!d) return null;   // lista guardada de antes, o quitado de la hoja
+      return { id: c[0], nombre: c[1], color: c[2], sitio: c[3], pausa: !t && !e, cada: t ? t.cada : d.cada, r: t ? Math.max(0, t.r) : e ? 1 : 0 };
+    }).filter(Boolean);
+  }
+  function resumenCubos() {
+    var l = cubosAhora(), ll = l.filter(function (c) { return c.r >= 1; });
+    if (l.every(function (c) { return c.pausa; })) return 'en pausa';
+    return !ll.length ? 'al día' : ll.length > 1 ? ll.length + ' llenos' : ll[0].nombre.toLowerCase() + (ll[0].id === 'cubo-bano' ? ' llena' : ' lleno');
+  }
+  function htmlCubos() {
+    var sitio = '', yo = PERSONAS.indexOf(cfg.quien) >= 0;
+    return cubosAhora().map(function (c, i) {
+      var h = 70 * Math.min(1, c.r), q = (1 - c.r) * c.cada, a = c.id === 'cubo-bano' ? 'a' : 'o', n = q < 2 ? Math.round(q * 2) / 2 : Math.round(q), cab = '';
+      if (c.sitio !== sitio) { cab = (sitio ? '</div>' : '') + '<h3 class="cu">' + c.sitio + '</h3><div class="cubos">'; sitio = c.sitio; }
+      return cab + '<div class="cubo"><button class="ver" data-ficha="' + c.id + '" aria-label="' + c.nombre + ': más opciones"><svg viewBox="0 0 88 100" aria-hidden="true"><clipPath id="cb' + i + '"><path d="M14 22h60l-6 72H20z"/></clipPath>' +
+        '<path d="M14 22h60l-6 72H20z" fill="var(--hueco)"/><rect y="' + (94 - h).toFixed(1) + '" width="88" height="' + h.toFixed(1) + '" fill="' + c.color + '" clip-path="url(#cb' + i + ')"/>' +
+        '<rect x="9" y="12" width="70" height="10" rx="3" fill="' + c.color + '"/><rect x="36" y="5" width="16" height="8" rx="3" fill="' + c.color + '"/></svg>' +
+        '<b>' + c.nombre + '</b><small>' + (c.pausa ? 'En pausa' : c.r >= 1 ? 'Estará llen' + a + ': toca' : c.r < 0.02 ? 'Vací' + a : n < 1 ? 'Casi llen' + a : n === 1 ? 'Le queda 1 día' : 'Le quedan ' + diasTxt(n)) + '</small></button>' +
+        '<button class="baja' + (c.r >= 1 ? ' prin' : '') + '" data-baja="' + c.id + '"' + (yo && c.r < 0.02 || c.pausa ? ' disabled' : '') + '>' + (a === 'a' ? 'Vaciada' : 'Bajado') + '</button></div>';
+    }).join('') + '</div><p>Se corrige solo cada vez que bajáis uno.</p>';
+  }
+  function abrirCubos() {
+    if (!datos) return;
+    abrir('<h2>Cubos de basura</h2><div id="hojaCubos">' + htmlCubos() + '</div><div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b || b.disabled) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-ficha')) return preguntarHecha(b.getAttribute('data-ficha'));
+      var id = b.getAttribute('data-baja');
+      if (id) { if (PERSONAS.indexOf(cfg.quien) < 0) return preguntarHecha(id); marcar(id, cfg.quien, ''); }
+    };
+  }
+
+  // ---------- limpieza del domingo (23 dic 2026) ----------
+  // Una tarjeta en la lista y, al tocarla, esta hoja por cuartos. Las cuentas (qué toca, de qué semana) las hace el servidor
+  // (limpieza_). Un toque marca o desmarca; dejar pulsada, para «los dos» o la otra persona.
+  var LIM_CUARTOS = [['Cocina', 'Jesús', ['encimera', 'mantel', 'compra', 'campana', 'lavavajillas', 'nevera', 'horno']], ['Baño', 'Carmen', ['bano', 'toallas']],
+                     ['Dormitorio y salón', 'Quien pille', ['sabanas', 'polvo', 'sofa']], ['Suelos, al final', 'Quien pille', ['aspirar', 'fregar']]];
+  var LIM_DET = { encimera: 'Quitándolo todo', compra: 'Separar y congelar', nevera: 'Solo si se ve sucia', horno: 'Solo si se ven sucios', lavavajillas: 'Con su filtro', aspirar: 'Cuenta también para el baño' };
+  var LIM_ROPA = [['sabanas', 'sábanas'], ['toallas', 'toallas'], ['mantel', 'mantel y trapos']];
+  function fraseLimpieza(l, ahora) {
+    if (l.h >= l.n) return 'Hecha. ¡A descansar!';
+    var va = l.h ? l.h + ' de ' + l.n + ' hechas' : l.n + ' cosas';
+    if (!l.toca) return va + (l.domingo - ahora < DIA ? ' · toca mañana' : ' · toca el domingo');
+    return va + (ahora - l.domingo >= DIA ? ' · a ratos, sin prisa' : '');
+  }
+  function barraLimpieza(l) { return '<div class="progreso"><i style="width:' + Math.round(100 * l.h / Math.max(1, l.n)) + '%"></i></div>'; }
+  function detLimpieza(x, l) {
+    var d = [], k = x.id.slice(4), sem = x.proxima ? Math.max(1, Math.round((x.proxima - l.domingo) / (7 * DIA))) : 0;
+    if (LIM_DET[k]) d.push(LIM_DET[k]);
+    if (x.cada > 7 && !x.sucio) d.push(x.cada === 30 ? 'cada mes' : x.cada % 7 ? 'cada ' + x.cada + ' días' : 'cada ' + x.cada / 7 + ' semanas');
+    if (sem && !x.t) d.push('en ' + sem + (sem === 1 ? ' semana' : ' semanas'));
+    if (x.t) d = ['✓ ' + (x.quien === LOS_DOS ? 'Los dos' : x.quien)];
+    var s = d.join(' · '); return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function htmlLimpieza() {
+    var l = datos.limpieza, ahora = Date.now() + desfase, puestos = [], lav = buscarEn(datos.eventos, 'lavadora');
+    var grupos = LIM_CUARTOS.map(function (g) {
+      return [g[0], g[1], g[2].map(function (k) { return buscarEn(l.items, 'dom-' + k); }).filter(Boolean)];
+    });
+    grupos.forEach(function (g) { g[2].forEach(function (x) { puestos.push(x.id); }); });
+    grupos.push(['Más', '', l.items.filter(function (x) { return puestos.indexOf(x.id) < 0; })]);   // las añadidas a mano en la hoja
+    var ropa = LIM_ROPA.filter(function (r) { var x = buscarEn(l.items, 'dom-' + r[0]); return x && x.t && ahora - x.t < DIA && !(lav && lav.ultima > x.t); });
+    return '<div class="frase"><h3>' + esc(fraseLimpieza(l, ahora)) + '</h3>' + barraLimpieza(l) + '</div>' + grupos.map(function (g) {
+      if (!g[2].length) return '';
+      var orden = g[2].filter(function (x) { return x.cuenta; }).concat(g[2].filter(function (x) { return !x.cuenta; }));
+      return '<h3 class="cu">' + g[0] + '<small>' + g[1] + '</small></h3><div class="marcas">' + orden.map(function (x) {
+        var d = detLimpieza(x, l);
+        return '<button class="lim" role="checkbox" data-id="' + esc(x.id) + '" aria-checked="' + !!x.t + '"><span>' + esc(x.nombre) + (d ? '<small>' + esc(d) + '</small>' : '') + '</span></button>';
+      }).join('') + '</div>';
+    }).join('') + (ropa.length ? '<div class="fila"><button class="grande prin" data-lavadora>Poner lavadora: ' + ropa.map(function (r) { return r[1]; }).join(', ') + '</button></div>' : '');
+  }
+  function abrirLimpieza() {
+    if (!datos) return;
+    if (!datos.limpieza) return avisar('Aún no ha cargado');
+    var c = {}; for (var k in casa) c[k] = casa[k];
+    c.polvo = polvoDe(datos.limpieza);
+    abrir('<h2>Limpieza del domingo</h2><div class="casal">' + (casa ? casaSVG(c, 'l').replace('viewBox="0 0 390 354"', 'viewBox="26 152 338 194"') : '') + '</div>' +
+      '<div id="hojaLimpieza">' + htmlLimpieza() + '</div><p>Deja pulsada una tarea si la hicisteis los dos' + (POR_OTRA[cfg.quien] ? ' o la hizo ' + POR_OTRA[cfg.quien] : '') + '.</p>' +
+      '<div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-lavadora')) return abrirColada();
+      if (b.classList.contains('lim')) tocarLimpieza(b.dataset.id);
+    };
+  }
+  function tocarLimpieza(id) {
+    var x = buscarEn(datos.limpieza.items, id), yo = cfg.quien;
+    if (!x) return;
+    if (PERSONAS.indexOf(yo) < 0) return quienLimpieza(id);   // la tablet: quién
+    if (x.t && x.quien !== yo && x.quien !== LOS_DOS) return avisar('La marcó ' + x.quien);
+    if (x.t && Date.now() + desfase - x.t > DIA) return avisar('Ya hace más de un día: se queda');
+    apuntarLimpieza(id, !x.t, yo);
+  }
+  // Se ve al momento; los toques seguidos se juntan y van en un solo envío, uno detrás de otro.
+  var limCola = null, limAntes = Promise.resolve();
+  function mandarLimpieza() {
+    var c = limCola; if (!c) return;
+    limCola = null; clearTimeout(c.temp);
+    function ids(v) { return Object.keys(c.ids).filter(function (k) { return c.ids[k] === v; }).join(','); }
+    var pr = limAntes.then(function () { return llamar0('limpieza', { hechas: ids(true), quitar: ids(false), quien: c.quien, cambia: c.cambia ? '1' : '' }); });
+    limAntes = pr.catch(function () {});
+    pr.then(function (r) { guardando--; c.ok(r); }, function (e) { guardando--; c.ko(e); });
+  }
+  function apuntarLimpieza(id, on, quien, cambia) {
+    if (limCola && (limCola.quien !== quien || !!cambia !== limCola.cambia)) mandarLimpieza();
+    if (!limCola) {
+      var c = limCola = { quien: quien, cambia: !!cambia, ids: {} };
+      c.pr = new Promise(function (ok, ko) { c.ok = ok; c.ko = ko; });
+      guardando++; escrituras++;   // mientras espera, una lista pedida antes no vale
+    }
+    limCola.ids[id] = on;
+    clearTimeout(limCola.temp); limCola.temp = setTimeout(mandarLimpieza, cambia ? 0 : 700);
+    alMomento(function (d) {
+      var l = d.limpieza, x = buscarEn(l.items, id), t = buscarEn(d.tareas, 'limpieza'), ahora = Date.now() + desfase;
+      x.t = on ? x.t || ahora : null; x.quien = on ? quien : '';
+      l.h = l.items.filter(function (y) { return y.cuenta && y.t; }).length;
+      if (!t) return;
+      t.hechaHoy = l.h >= l.n; t.r = t.hechaHoy ? 0 : l.toca ? Math.max(1, t.r) : 0.5;
+      if (on) { t.ultima = ahora; t.quien = quien; }
+    }, limCola.pr).catch(function () {});
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) mandarLimpieza(); });
+  function quienLimpieza(id) {
+    var x = datos && datos.limpieza && buscarEn(datos.limpieza.items, id), yo = PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '';
+    if (!x) return;
+    var viaje = datos.viaje || (datos.viajeros || []).length, l = yo ? [] : PERSONAS.map(function (p) { return [p, p]; });
+    if (yo && x.t && x.quien !== yo) l.push([yo, 'La hice yo']);
+    if (!viaje) l.push([LOS_DOS, 'La hicimos los dos']);
+    if (POR_OTRA[yo]) l.push([POR_OTRA[yo], 'La hizo ' + POR_OTRA[yo]]);
+    abrir('<h2>' + esc(x.nombre) + '</h2><p>' + (x.t ? '✓ ' + esc(x.quien) + ' · ' + cuando(x.t) : '¿Quién la ha hecho?') + '</p><div class="fila">' +
+      l.filter(function (q) { return q[0] !== x.quien; }).map(function (q) { return '<button class="grande prin" data-q="' + esc(q[0]) + '">' + esc(q[1]) + '</button>'; }).join('') + '</div>' +
+      '<div class="fila">' + (yo ? '<button class="sec" data-ed>Cambiar la tarea</button>' : '') + '<button class="sec" data-volver>← Volver</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-ed')) return editarTarea(id);
+      if (b.hasAttribute('data-q')) apuntarLimpieza(id, true, b.getAttribute('data-q'), true);
+      abrirLimpieza();
+    };
+  }
+  // Con una de estas dos hojas abierta, se repinta sola con la lista (también lo que marque la otra persona).
+  function refrescarHoja() {
+    var c = $('hojaCubos'), l = $('hojaLimpieza'), foco = document.activeElement, h;
+    if (c) h = htmlCubos(); else if (l && datos.limpieza) h = htmlLimpieza(); else return;
+    var caja = c || l, sel = !foco || !caja.contains(foco) ? '' : foco.dataset.id ? '[data-id="' + foco.dataset.id + '"]' : foco.dataset.baja ? '[data-baja="' + foco.dataset.baja + '"]' : '';
+    if (caja.dataset.h !== h) { caja.innerHTML = h; caja.dataset.h = h; if (sel && (foco = caja.querySelector(sel))) foco.focus({ preventScroll: true }); }
+    if (l) { var p = polvoDe(datos.limpieza); [].forEach.call($('hoja').querySelectorAll('[data-polvo]'), function (g) { g.style.opacity = p[g.getAttribute('data-polvo')]; }); }
+  }
+
   // Varias cosas de la cocina de un toque (acción «cocina» del servidor): se ve al momento y se deshace entero. Si queda algo,
   // la hoja sigue abierta con lo que falta.
   function apuntarCocina(hechas, luego, quien, txt) {
@@ -2802,6 +3006,7 @@
   // Lo que puede hacer. describir devuelve null si la propuesta no es válida: ni se enseña.
   var MIN_OK = /^\d{1,3}(-\d{1,3})?$/, ESTADOS_TEND = { libre: 'libre', sitio: 'queda sitio', lleno: 'lleno' };
   function describirJulian(a) {
+    if (a.id === 'limpieza') return null;   // va por partes: cada «dom-…»
     var t = a.id ? tarea(a.id) : null, cada = Math.round(Number(a.cada));
     if (a.tipo === 'hecha') return t && { titulo: 'Marcar «' + t.nombre + '» como hecha', detalle: t.pregunta ? 'Se abre su ficha con la pregunta de siempre' : '' };
     if (a.tipo === 'posponer') return t && (t.pos || 0) < POSP_MAX && Date.parse(a.hasta) > Date.now() + desfase + 5 * 60000 ? { titulo: 'Posponer «' + t.nombre + '»', detalle: 'Vuelve ' + cuandoVuelve(Date.parse(a.hasta)) } : null;
@@ -2946,7 +3151,7 @@
       return '<div class="nfc"><b>' + esc(e.nombre) + '</b><span class="sel">' +
         esc(api + '?accion=hecha' + q('id', e.id) + q('quien', persona) + q('clave', cfg.clave)) + '</span></div>';
     }).join('') : '<p>Ábrelo desde tu móvil (no desde el panel) para ver tus enlaces.</p>';
-    var etiquetas = (datos.todas || datos.tareas).map(function (t) {
+    var etiquetas = (datos.todas || datos.tareas).filter(function (t) { return t.tipo !== 'limpieza'; }).map(function (t) {
       // Fuera de Google, tras «#»: así la clave no sale del móvil (22 dic 2026). Las etiquetas con «?» siguen valiendo.
       var u = base + (enGAS ? '?' : '#') + 'hecha=' + encodeURIComponent(t.id) + q('clave', cfg.clave) + (enGAS ? '' : q('api', cfg.api));
       return '<div class="nfc"><b>' + esc(t.nombre) + '</b><span class="sel">' + esc(u) + '</span></div>';
@@ -2969,6 +3174,7 @@
 
   var CONDICIONES = { tender_libre: 'hay tendedero libre', sin_lavadora: 'no hay lavadora pendiente' };
   function notaTipo(t) {
+    if (t.tipo === 'limpieza') return 'Va dentro de la limpieza del domingo.';
     if (t.mia) return '🔒 Solo tuya: no la ve nadie más, ni sale en las estadísticas. Cuenta para tu progreso.';
     if (t.tipo === 'evento') return 'Es un botón rápido: despierta otras tareas. Aquí solo cambias cómo se llama.';
     if (t.tipo === 'diaria') return 'Se reinicia cada día: no tiene frecuencia que cambiar.';
@@ -2987,14 +3193,15 @@
   }
 
   function editarTarea(id, desdeLista) {
+    if (id === 'limpieza') return abrirLimpieza();
     var t = deTodas(id);
     if (!t) { avisar('⚠️ No encuentro esa tarea'); return; }
     var nota = notaTipo(t);
     // «De los dos» (12 dic 2026): la pregunta «¿Lo tuyo o todo?»; solo tareas de la casa que no tienen otra pregunta.
-    var esAmbos = t.pregunta === PREGUNTA_AMBOS, puedeAmbos = t.tipo !== 'evento' && !t.mia && (!t.pregunta || esAmbos);
+    var esAmbos = t.pregunta === PREGUNTA_AMBOS, puedeAmbos = t.tipo !== 'evento' && t.tipo !== 'limpieza' && !t.mia && (!t.pregunta || esAmbos);
     abrir('<h2>✏️ ' + esc(t.nombre) + '</h2>' + (nota ? '<div class="nota">' + esc(nota) + '</div>' : '') +
       '<label>Nombre</label><input id="eNom" maxlength="60" value="' + esc(t.nombre) + '">' +
-      (t.tipo === 'cada' ? '<label>Cada cuántos días toca</label><input id="eCada" type="number" inputmode="numeric" min="1" max="365" value="' + esc(t.cada || 7) + '">' : '') +
+      (t.tipo === 'cada' || t.tipo === 'limpieza' && t.cada ? '<label>Cada cuántos días toca' + (cuboDe(id) ? ' (luego se corrige solo)' : '') + '</label><input id="eCada" type="number" inputmode="numeric" min="1" max="365" value="' + esc(t.cada || 7) + '">' : '') +
       '<label>Lugar (opcional)</label><input id="eLugar" maxlength="40" value="' + esc(t.lugar || '') + '">' +
       (t.tipo !== 'evento' ? '<label>Minutos que lleva (opcional: «10» o «10-15»)</label><input id="eMin" maxlength="7" inputmode="numeric" value="' + esc(t.min || '') + '">' : '') +
       (puedeAmbos ? '<label class="solo"><input id="eAmbos" type="checkbox"' + (esAmbos ? ' checked' : '') + '> De los dos: cada uno quita lo suyo</label>' : '') +
@@ -3025,7 +3232,7 @@
   // Todas las tareas, también las que ahora no se ven (dormidas, fuera de hora…).
   function listaEditar() {
     var todas = ((datos && datos.todas) || []).slice();
-    var GRUPOS = [['cada', 'Periódicas'], ['diaria', 'Cada día'], ['tras', 'En cadena'], ['evento', 'Botones rápidos']];
+    var GRUPOS = [['cada', 'Periódicas'], ['diaria', 'Cada día'], ['limpieza', 'Limpieza del domingo'], ['tras', 'En cadena'], ['evento', 'Botones rápidos']];
     var html = '<h2>✏️ Cambiar una tarea</h2><p>Toca la que quieras cambiar. También puedes dejar pulsada una tarea en la lista.</p><div class="scroll">';
     GRUPOS.forEach(function (g) {
       var l = todas.filter(function (t) { return t.tipo === g[0]; })
@@ -3033,7 +3240,7 @@
       if (!l.length) return;
       html += '<div class="edgrupo">' + g[1] + '</div>' + l.map(function (t) {
         var det = [];
-        if (t.tipo === 'cada' && t.cada) det.push('cada ' + t.cada + ' d');
+        if (t.cada) det.push('cada ' + t.cada + ' d');
         if (t.lugar) det.push(esc(t.lugar));
         if (t.min) det.push(esc(String(t.min)) + "'");
         return '<button class="ed" data-ed="' + esc(t.id) + '"><span class="q">' + (t.mia ? '🔒 ' : '') + esc(t.nombre) +
@@ -3059,7 +3266,7 @@
     if (ignorarClick && Date.now() < ignorarClick) { ev.stopPropagation(); ev.preventDefault(); }
     ignorarClick = 0;
   }, true);
-  function pulsacionLarga(cont, sel) {
+  function pulsacionLarga(cont, sel, hacer) {
     var temp = null, x0 = 0, y0 = 0;
     function parar() { clearTimeout(temp); temp = null; }
     cont.addEventListener('pointerdown', function (ev) {
@@ -3070,7 +3277,7 @@
       temp = setTimeout(function () {
         temp = null; pulsoLargo = true;
         try { if (navigator.vibrate) navigator.vibrate(15); } catch (e) {}
-        editarTarea(el.dataset.id);
+        (hacer || editarTarea)(el.dataset.id);
       }, 550);
     });
     cont.addEventListener('pointermove', function (ev) { if (temp && (Math.abs(ev.clientX - x0) > 10 || Math.abs(ev.clientY - y0) > 10)) parar(); });
@@ -3234,6 +3441,7 @@
   pulsacionLarga($('lista'), '.t');
   pulsacionLarga($('esperas'), '.espera');
   pulsacionLarga($('rapidos'), '.rapido[data-id]');
+  pulsacionLarga($('hoja'), '.lim', quienLimpieza);
   $('lista').addEventListener('click', function (ev) {
     var el = ev.target.closest('.t');
     if (el) preguntarHecha(el.dataset.id);
@@ -3254,6 +3462,7 @@
     if (!el) return;
     if (el.dataset.hub === 'colada') return abrirColada();
     if (el.dataset.hub === 'cocina') return abrirCocina();
+    if (el.dataset.hub === 'cubos') return abrirCubos();
     pulsarEvento(el.dataset.id);
   });
 
@@ -3303,6 +3512,7 @@
     if (!pendienteNfc) return;
     var id = pendienteNfc; pendienteNfc = null;
     var tn = tarea(id);
+    if (id === 'limpieza') return abrirLimpieza();
     if (PERSONAS.indexOf(cfg.quien) >= 0 && !(tn && tn.pregunta)) marcar(id, cfg.quien, '');   // móvil: directo
     else preguntarHecha(id);                                                                  // pregunta lo que falte
   }

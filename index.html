@@ -1858,7 +1858,7 @@
       }
       return '<button class="rapido" data-id="' + esc(e.id) + '">' + (ICONOS[e.id] || '•') + ' ' + esc(e.nombre) +
         (e.ultima ? '<small>' + cuando(e.ultima) + '</small>' : '') + '</button>';
-    }).join('') + (cubosAhora().length ? '<button class="rapido" data-hub="cubos">Cubos<small>' + esc(resumenCubos()) + '</small></button>' : '');
+    }).join('') + (cubosAhora().length ? '<button class="rapido" data-hub="cubos">Basura<small>' + esc(resumenCubos()) + '</small></button>' : '');
     var sinAviso = enGAS && WEB_FUERA && urlBase && cfg.clave && cfg.quien && !quienTemporal ? '<a class="aviso" target="_top" href="' + esc(WEB_FUERA + '#' +
       ['clave=' + encodeURIComponent(cfg.clave), 'quien=' + encodeURIComponent(cfg.quien), cfg.firma ? 'firma=' + cfg.firma : '', 'api=' + encodeURIComponent(urlBase)]
         .filter(Boolean).join('&')) + '">✨ Abrir sin el aviso de Google ›</a>' : '';
@@ -2747,7 +2747,7 @@
       if (de('noche')) return apuntarCocina([], q.lista.filter(function (x) { return ['platos', 'cocina', 'fregar'].indexOf(x.id) >= 0; }).map(function (x) { return x.id; }), yo, '');
     };
   }
-  // ---------- cubos de basura (23 dic 2026) ----------
+  // ---------- basura: los cubos (23 dic 2026) ----------
   // Cada uno a su ritmo; cuánto tarda en llenarse lo aprende el servidor (ritmoCubo_) cada vez que se baja.
   var CUBOS = [['basura', 'Orgánico', '#8A5A3B', 'Cocina'], ['cubo-plastico', 'Plástico', '#E9B824', 'Cocina'], ['cubo-carton', 'Cartón', '#3F7FB5', 'Cocina'],
                ['cubo-cristal', 'Cristal', '#3F9A5B', 'Cocina'], ['cubo-bano', 'Papelera', '#9A8672', 'Baño']];
@@ -2766,8 +2766,8 @@
     return !ll.length ? 'al día' : ll.length > 1 ? ll.length + ' llenos' : ll[0].nombre.toLowerCase() + (ll[0].id === 'cubo-bano' ? ' llena' : ' lleno');
   }
   function htmlCubos() {
-    var sitio = '', yo = PERSONAS.indexOf(cfg.quien) >= 0;
-    return cubosAhora().map(function (c, i) {
+    var sitio = '', yo = PERSONAS.indexOf(cfg.quien) >= 0, l = cubosAhora(), nada = l.every(function (c) { return c.pausa || c.r < 0.02; });
+    return '<div class="fila"><button class="grande prin" data-todas' + (nada ? ' disabled' : '') + '>Tirar todas</button></div>' + l.map(function (c, i) {
       var h = 70 * Math.min(1, c.r), q = (1 - c.r) * c.cada, a = c.id === 'cubo-bano' ? 'a' : 'o', n = q < 2 ? Math.round(q * 2) / 2 : Math.round(q), cab = '';
       if (c.sitio !== sitio) { cab = (sitio ? '</div>' : '') + '<h3 class="cu">' + c.sitio + '</h3><div class="cubos">'; sitio = c.sitio; }
       return cab + '<div class="cubo"><button class="ver" data-ficha="' + c.id + '" aria-label="' + c.nombre + ': más opciones"><svg viewBox="0 0 88 100" aria-hidden="true"><clipPath id="cb' + i + '"><path d="M14 22h60l-6 72H20z"/></clipPath>' +
@@ -2779,15 +2779,38 @@
   }
   function abrirCubos() {
     if (!datos) return;
-    abrir('<h2>Cubos de basura</h2><div id="hojaCubos">' + htmlCubos() + '</div><div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>');
+    abrir('<h2>Basura</h2><div id="hojaCubos">' + htmlCubos() + '</div><div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>');
     $('hoja').onclick = function (ev) {
       var b = ev.target.closest('button');
       if (!b || b.disabled) return;
       if (b.hasAttribute('data-cerrar')) return cerrar();
+      if (b.hasAttribute('data-todas')) { if (PERSONAS.indexOf(cfg.quien) < 0) return quienTodas(); return tirarTodas(cfg.quien); }
       if (b.hasAttribute('data-ficha')) return preguntarHecha(b.getAttribute('data-ficha'));
       var id = b.getAttribute('data-baja');
       if (id) { if (PERSONAS.indexOf(cfg.quien) < 0) return preguntarHecha(id); marcar(id, cfg.quien, ''); }
     };
+  }
+
+  function quienTodas() {   // desde la tablet: quién
+    abrir('<h2>Tirar todas</h2><p>¿Quién?</p><div class="fila">' + PERSONAS.concat((datos.viajeros || []).length ? [] : [LOS_DOS]).map(function (q) {
+      return '<button class="grande prin" data-q="' + esc(q) + '">' + (q === LOS_DOS ? 'Los dos' : esc(q)) + '</button>'; }).join('') + '</div><div class="fila"><button class="grande" data-volver>← Volver</button></div>');
+    $('hoja').onclick = function (ev) {
+      var b = ev.target.closest('button');
+      if (!b) return;
+      if (b.hasAttribute('data-q')) tirarTodas(b.getAttribute('data-q'));
+      abrirCubos();
+    };
+  }
+  function tirarTodas(quien) {
+    var pr = alMomento(function (d) { CUBOS.forEach(function (c) { hechaAlMomento(d, c[0], quien, '', Date.now() + desfase); }); }, llamar0('basuras', { quien: quien }));
+    avisar('✓ Todas tiradas', function () {
+      uso('deshacer', 'basuras');
+      pr.then(function (r) {
+        if (!r.tiradas) return avisar('Ya estaba marcado');
+        llamar('basuras', { deshacer: r.tiradas, quien: quien }).then(function (r2) { recibir(r2); avisar('Deshecho'); }).catch(fallo);
+      }, function () {});
+    });
+    pr.catch(function () {});
   }
 
   // ---------- limpieza del domingo (23 dic 2026) ----------

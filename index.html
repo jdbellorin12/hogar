@@ -53,6 +53,7 @@
   .cae.nieve { opacity:.95; animation-duration:9s;
          background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg fill='%23fff'%3E%3Ccircle cx='14' cy='12' r='2'/%3E%3Ccircle cx='58' cy='30' r='1.5'/%3E%3Ccircle cx='98' cy='16' r='2.4'/%3E%3Ccircle cx='34' cy='66' r='2.4'/%3E%3Ccircle cx='82' cy='78' r='1.8'/%3E%3Ccircle cx='110' cy='104' r='1.5'/%3E%3Ccircle cx='12' cy='104' r='1.6'/%3E%3C/g%3E%3C/svg%3E"); }
   @keyframes cae { to { transform:translateY(120px); } }
+  .hoja .casag.cargando { opacity:.6; }
   .hoja .casag svg { display:block; width:100%; max-width:560px; max-height:52vh; margin:0 auto; border-radius:4px; }
   #rapidos { display:flex; gap:10px; flex-wrap:wrap; padding:4px 12px 8px; }
   .rapido { flex:1 1 100px; text-align:left; font-weight:600; }
@@ -374,7 +375,7 @@
   }
   // Lo que se guarda (22 dic 2026): una lista pedida antes de guardar, o mientras se guarda, puede llegar después con lo de
   // antes (la tarea recién marcada volvía a salir). «escrituras» y «guardando» sirven para tirarla (cargar).
-  var LECTURAS = ['lista', 'avisos', 'uso', 'progreso', 'historial', 'estadisticas'], escrituras = 0, guardando = 0;
+  var LECTURAS = ['lista', 'avisos', 'uso', 'progreso', 'historial', 'estadisticas', 'piso'], escrituras = 0, guardando = 0;
   // Lo que no corre prisa, después de la lista y sin que se note: los datos de uso y los avisos de la AEMET si toca.
   var enSegundoPlano = false;
   function despues() {
@@ -1456,10 +1457,12 @@
   function estadoCasa(d) {
     var hay = d.estadoTendederos || {};   // 'sitio' o 'lleno': hay ropa colgada
     var c = { lio: {}, cajas: {}, cuerda: !!hay.salon && hay.salon !== 'libre', plegable: !!hay.carmen && hay.carmen !== 'libre',
-              arena: (d.todas || []).some(function (t) { return t.id === 'arena'; }), n: 0 };
+              arena: (d.todas || []).some(function (t) { return t.id === 'arena'; }), n: 0, piso: [] };
     (d.tareas || []).forEach(function (t) {
       if (t.mia || estado(t) === 'ok') return;
       c.n++;
+      // Para el piso en 3D: qué tarea es, su dibujo («basura» son cinco cubos distintos), dónde y si es de las rojas.
+      c.piso.push({ id: t.id, d: t.tipo === 'limpieza' ? 'polvo' : /^cubo-/.test(t.id) ? t.id : dibujoDe(t.id), lugar: t.lugar || '', mal: estado(t) === 'mal' });
       if (t.tipo === 'limpieza') { c.polvo = polvoDe(d.limpieza); return; }
       var x = dibujoDe(t.id);
       if (CON_DIBUJO.indexOf(x) >= 0) { c.lio[x] = 1; return; }
@@ -1891,6 +1894,7 @@
     casa = estadoCasa({ tareas: lista, todas: datos.todas, estadoTendederos: datos.estadoTendederos, limpieza: datos.limpieza });
     casa.vista = vistaVentana(cielo, ahora);
     var w = casa.vista.tiempo;
+    pintarPiso();
     var h = casaSVG(casa) + (w === 'lluvia' || w === 'tormenta' ? '<div class="cae"></div>' : w === 'nieve' ? '<div class="cae nieve"></div>' : '') + (!lista.some(function (t) { return estado(t) !== 'ok'; }) ? '<p>💚 Todo en orden</p>' : '');
     if (h !== casaHTML) $('casa').innerHTML = casaHTML = h;
     var pendiente = lista.filter(function (t) { return toca(t) && !t.opcional; }).reduce(function (s, t) { return s + (t.minMax || 0); }, 0);
@@ -1936,6 +1940,7 @@
   function cerrar() {
     if (fichaId) { uso('cancelar', fichaId); fichaId = null; }
     $('velo').hidden = true; $('hoja').innerHTML = ''; pase = '';
+    if (alPiso) { alPiso = false; abrirCasa(); }
   }
   $('velo').addEventListener('click', function (ev) { if (ev.target === $('velo') && cfg.clave && cfg.quien) { if ($('hoja').classList.contains('jl')) cerrarJulian(); else cerrar(); } });
 
@@ -3119,12 +3124,91 @@
       cerrar(); fallo(e);
     });
   }
+  // ---------- el piso en 3D (27 dic 2026) ----------
+  // Se carga al abrir la casa, nunca con la lista. Esta página es pública y el piso no: el modelo lo da el servidor con la clave
+  // (acción «piso») y se queda en el móvil; aquí solo va el cargador. Mientras llega, o si algo falla, se ve el dibujo de siempre.
+  var piso = null, pisoCargando = null, pisoVisto = false, alPiso = false;   // alPiso: al cerrar la ficha abierta desde el piso, se vuelve a él
+  function codigoPiso() {
+    var g = null;
+    try { g = JSON.parse(guardado('piso') || 'null'); } catch (e) {}
+    function pedir() {
+      return llamar0('piso', { v: g ? g.v : '' }).then(function (r) {
+        pisoVisto = true;
+        if (r.js) { g = { v: r.v, js: r.js }; try { localStorage.setItem('hogar_piso', JSON.stringify(g)); } catch (e) {} }
+        return g.js;
+      });
+    }
+    if (!g || !g.js) return pedir();
+    if (!pisoVisto) setTimeout(function () { pedir().catch(function () {}); }, 3000);   // si hay otro nuevo, para la próxima vez
+    return Promise.resolve(g.js);
+  }
+  function libreria3D() {
+    if (window.THREE) return Promise.resolve();
+    return new Promise(function (ok, ko) {
+      var s = document.createElement('script');
+      s.src = (enGAS ? WEB_FUERA : '') + 'three.min.js';
+      s.onload = function () { if (window.THREE) ok(); else ko(new Error('sin la librería 3D')); };
+      s.onerror = function () { s.remove(); ko(new Error('sin la librería 3D')); };
+      document.head.appendChild(s);
+    });
+  }
+  function cargarPiso() {
+    if (piso) return Promise.resolve(piso);
+    if (pisoCargando) return pisoCargando;
+    var t0 = Date.now(), codigo;
+    pisoCargando = Promise.all([codigoPiso(), libreria3D()]).then(function (r) {
+      codigo = r[0];
+      piso = new Function('T', 'op', codigo)(window.THREE, { tocar: function (id) { alPiso = true; preguntarHecha(id); }, rota: function () { piso = null; } });
+      uso('piso', '', Date.now() - t0);
+      return piso;
+    }).catch(function (e) {
+      if (codigo) try { localStorage.removeItem('hogar_piso'); } catch (x) {}   // no arranca: la próxima vez se pide entero
+      uso('error', 'piso', String((e && e.message) || e).slice(0, 80));
+      throw e;
+    });
+    var fin = function () { pisoCargando = null; };
+    pisoCargando.then(fin, fin);
+    return pisoCargando;
+  }
+  function estadoPiso() {
+    var v = casa.vista, am = ambiente(v), l = datos.limpieza, ahora = Date.now() + desfase, polvo = {}, ult = 0;
+    function espera(id) { return (datos.esperas || []).some(function (x) { return x.id === id && !x.pospuesta; }); }
+    function toca3(id) { return (datos.tareas || []).concat(datos.esperas || []).some(function (x) { return x.id === id && (!x.hasta || x.pospuesta); }); }
+    // El polvo crece desde la última limpieza y, al limpiar, se va por cuartos.
+    if (casa.polvo) { polvo = casa.polvo; polvo.jesus = polvo.carmen; polvo.pasillo = polvo.despensa = polvo.resto = polvo.salon; }
+    else {
+      ((l && l.items) || []).forEach(function (x) { ult = Math.max(ult, x.t || 0); });
+      polvo.resto = l && l.desde ? Math.max(0, Math.min(1, (ahora - (ult || l.desde - 6 * DIA)) / (7 * DIA))) : 0;
+    }
+    return { tareas: casa.piso, cuerda: casa.cuerda, plegable: casa.plegable, lavadora: toca3('sacar-ropa') ? 2 : espera('sacar-ropa') ? 1 : 0,
+      lavavajillas: toca3('descargar') ? 2 : espera('descargar') ? 1 : 0, calor: espera('calefactor-off'), aire: !!ventilando(), viaje: !!datos.viaje,
+      polvo: polvo, h: v.h + v.m / 60, fase: v.fase, tiempo: v.tiempo, sol: v.sol, cielo: am.cielo, luz: am.luz };
+  }
+  function pintarPiso() {
+    if (!piso || !casa || !piso.el.isConnected) return;
+    piso.pon(estadoPiso());
+    if ($('casaQueda')) $('casaQueda').textContent = textoQueda();
+  }
+  function textoQueda() { return casa.n ? 'Queda' + (casa.n === 1 ? ' 1 cosa' : 'n ' + casa.n + ' cosas') + ' por hacer.' : '💚 Todo en orden'; }
+  function ponerPiso() {
+    var hueco = $('hoja').querySelector('.casag');
+    if (!hueco) return;
+    if (!piso) hueco.classList.add('cargando');
+    cargarPiso().then(function (p) {
+      if (!hueco.isConnected || !casa) return;
+      p.pon(estadoPiso());
+      hueco.replaceWith(p.el);
+    }).catch(function () { hueco.classList.remove('cargando'); });
+  }
+
   // La casa en grande, con lo que falta; la racha, desde aquí (antes, el botón ⭐).
   function abrirCasa() {
     if (!casa) return;
-    abrir('<h2>🏠 La casa</h2><div class="casag">' + casaSVG(casa, 'g') + (casa.n ? '' : '<p>💚 Todo en orden</p>') + '</div>' + (casa.vista ? '<p>' + textoVentana(casa.vista) + '</p>' : '') +
-      '<p>' + (casa.n ? 'Queda' + (casa.n === 1 ? ' 1 cosa' : 'n ' + casa.n + ' cosas') + ' por hacer. ' : '') + 'Cada tarea hecha ordena su rincón, la haga quien la haga.</p>' +
+    alPiso = false;
+    abrir('<h2>🏠 La casa</h2><div class="casag">' + casaSVG(casa, 'g') + '</div>' + (casa.vista ? '<p>' + textoVentana(casa.vista) + '</p>' : '') +
+      '<p><b id="casaQueda">' + textoQueda() + '</b> Cada tarea hecha ordena su rincón, la haga quien la haga.</p>' +
       '<div class="fila">' + (cfg.quien === 'panel' ? '' : '<button class="grande" data-racha>🔥 Tu racha</button>') + '<button class="grande" data-habitos>🕙 Hábitos</button>' + '<button class="grande" data-cerrar>Cerrar</button></div>');
+    ponerPiso();
     $('hoja').onclick = function (ev) {
       var b = ev.target.closest('button');
       if (!b) return;

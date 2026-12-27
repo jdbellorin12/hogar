@@ -363,7 +363,8 @@
   $('carga').addEventListener('click', function (ev) { if (ev.target.closest('[data-reintentar]')) { refrescoVisible = true; cargar(); } });
   // ---------- datos de uso (14 dic 2026) ----------
   // Para ver qué funciona y qué no: se guardan en el aparato y se mandan después de la lista (pestaña «Uso» de la
-  // hoja). Abrir (y lo que tarda en cargar), fichas abiertas y cerradas sin hacer nada, deshacer y errores. Nada más.
+  // hoja). Abrir (y lo que tarda en cargar), fichas abiertas (con su puesto, si es desde la lista) y cerradas sin hacer nada,
+  // apartados abiertos, deshacer y errores. Nada más.
   var USO_MAX = 80, USO_LOTE = 25, cargaDesde = 0, fichaId = null;
   function usoCola() { try { return JSON.parse(localStorage.getItem('hogar_uso') || '[]'); } catch (e) { return []; } }
   function uso(evento, id, dato) {
@@ -371,6 +372,10 @@
     var c = usoCola(); c.push([Date.now() + desfase, evento, id || '', dato === undefined ? '' : dato]);
     try { localStorage.setItem('hogar_uso', JSON.stringify(c.slice(-USO_MAX))); } catch (e) {}
   }
+  // Apartados (27 dic 2026): colada, cocina, cubos, tiempo y casa. Una vez por apertura: volver a pintar la hoja, o volver a
+  // ella desde algo abierto dentro, no cuenta.
+  var apartado = '';
+  function anotarApartado(id) { if (apartado !== id) uso('apartado', id); apartado = id; }
   function llamar0(accion, extra) {
     var p = { clave: cfg.clave, yo: cfg.quien };
     for (var k in extra) p[k] = extra[k];
@@ -1945,6 +1950,7 @@
   function cerrar() {
     if (fichaId) { uso('cancelar', fichaId); fichaId = null; }
     $('velo').hidden = true; $('hoja').innerHTML = ''; pase = '';
+    apartado = alPiso ? 'casa' : '';
     if (alPiso) { alPiso = false; abrirCasa(); }
   }
   $('velo').addEventListener('click', function (ev) { if (ev.target === $('velo') && cfg.clave && cfg.quien) { if ($('hoja').classList.contains('jl')) cerrarJulian(); else cerrar(); } });
@@ -2026,11 +2032,11 @@
     var hoy = t.ultima && new Date(t.ultima).toDateString() === new Date(ahora).toDateString();
     return !hoy || !!buscarEn(datos.esperas, t.id) || !!(x && toca(x));
   }
-  function preguntarHecha(id, quienYa) {
+  function preguntarHecha(id, quienYa, puesto) {   // puesto: en la lista (1 = la primera), si se ha abierto desde ella
     if (id === 'limpieza') return abrirLimpieza();
     var t = tarea(id);
     if (!t) { avisar('⚠️ No encuentro esa tarea'); return; }
-    if (fichaId !== id) uso('ficha', id);
+    if (fichaId !== id) uso('ficha', id, puesto);
     fichaId = id;
     var persona = quienYa || (PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '');
     var otra = POR_OTRA[cfg.quien], porOtra = !!otra && persona === otra && quienYa === otra;
@@ -2500,6 +2506,7 @@
 
   function abrirColada() {
     if (!datos) return;
+    anotarApartado('colada');
     var ahora = Date.now() + desfase, op = opColada(), est, lista = [], f = fueraAhora(ahora), dejo = dejoFuera(f), yo = PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '';
     try { est = estadoColada(datos, clima, aire, ahora, datos.avisos, datos.ajusteSecado); } catch (e) { est = { libres: {}, seco: {}, estados: {} }; }
     try { lista = planColada(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, op, 2); } catch (e) {}
@@ -2563,6 +2570,7 @@
       if (b.hasAttribute('data-habitos')) return abrirHabitos();
       if (b.hasAttribute('data-dia')) {   // sus horas, debajo; otra vez, se cierran
         var k = b.getAttribute('data-dia'), abre = b.getAttribute('aria-expanded') !== 'true', caja = $('tiempoColada');
+        if (abre && !caja.querySelector('[data-dia][aria-expanded=true]')) uso('apartado', 'tiempo');   // de un día a otro, no
         [].forEach.call(caja.querySelectorAll('[data-dia]'), function (x) { x.setAttribute('aria-expanded', String(abre && x === b)); });
         [].forEach.call(caja.querySelectorAll('[data-horas]'), function (x) { x.hidden = !(abre && x.getAttribute('data-horas') === k); });
         return;
@@ -2689,6 +2697,7 @@
 
   function abrirCocina() {
     if (!datos) return;
+    anotarApartado('cocina');
     var ahora = Date.now() + desfase, q = pasoCocinaAhora(), yo = PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '', v = vistaVentana(cielo, ahora);
     var hay = function (id) { return q.lista.some(function (x) { return x.id === id; }); }, pte = function (id) { var t = buscarEn(datos.tareas, id); return !!t && toca(t); };
     var bas = buscarEn(datos.tareas, 'basura'), faltaB = bas && bas.cada && bas.ultima ? Math.ceil((bas.ultima + bas.cada * DIA - ahora) / DIA) : 0;
@@ -2789,6 +2798,7 @@
   }
   function abrirCubos() {
     if (!datos) return;
+    anotarApartado('cubos');
     abrir('<h2>Basura</h2><div id="hojaCubos">' + htmlCubos() + '</div><div class="fila"><button class="grande" data-cerrar>Cerrar</button></div>');
     $('hoja').onclick = function (ev) {
       var b = ev.target.closest('button');
@@ -3248,6 +3258,7 @@
   function abrirCasa() {
     if (!casa) return;
     alPiso = false;
+    anotarApartado('casa');
     abrir('<h2>🏠 La casa</h2><div class="casag">' + casaSVG(casa, 'g') + '</div>' + (casa.vista ? '<p>' + textoVentana(casa.vista) + '</p>' : '') +
       '<p><b id="casaQueda">' + textoQueda() + '</b> Cada tarea hecha ordena su rincón, la haga quien la haga.</p>' +
       '<div class="fila">' + (cfg.quien === 'panel' ? '' : '<button class="grande" data-racha>🔥 Tu racha</button>') + '<button class="grande" data-habitos>🕙 Hábitos</button>' + '<button class="grande" data-cerrar>Cerrar</button></div>');
@@ -3594,7 +3605,7 @@
   pulsacionLarga($('hoja'), '.lim', quienLimpieza);
   $('lista').addEventListener('click', function (ev) {
     var el = ev.target.closest('.t');
-    if (el) preguntarHecha(el.dataset.id);
+    if (el) preguntarHecha(el.dataset.id, '', [].indexOf.call($('lista').querySelectorAll('.t'), el) + 1);
   });
   $('esperas').addEventListener('click', function (ev) {
     var el = ev.target.closest('.espera');
@@ -3692,7 +3703,15 @@
   setInterval(function () { if (!document.hidden && cfg.clave && cfg.quien) cargarCielo(); }, 60000);
   setInterval(pintar, 20000);
   setInterval(function () { if (!document.hidden) { cargarClima(); cargarAire(); } }, 15 * 60000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && cfg.clave && cfg.quien) { refrescoVisible = true; cargaDesde = Date.now(); cargarClima(); cargarAire(); cargar(); } });
+  // Al volver a la app, con la franja «Actualizando la lista…» solo si lo que se ve tiene más de un minuto (27 dic 2026). Se
+  // actualiza y se mide igual; si falla, la franja con «Reintentar» sale siempre (cargar).
+  var RECIENTE_MS = 60000;
+  function alVolver() {
+    if (document.hidden || !cfg.clave || !cfg.quien) return;
+    refrescoVisible = !(datos && edadLista() < RECIENTE_MS); cargaDesde = Date.now();
+    cargarClima(); cargarAire(); cargar();
+  }
+  document.addEventListener('visibilitychange', alVolver);
 
   // Panel: que la pantalla no se apague (si el navegador lo permite).
   function mantenerEncendida() {

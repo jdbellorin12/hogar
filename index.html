@@ -873,22 +873,30 @@
     });
     return r;
   }
-  // La línea de consejo de la Colada (Jesús, 28 dic 2026): «Hoy 1/10: mejor espera a mañana», y la nota de los demás días.
-  // Manda el plan de la próxima lavadora. Si el plan es hoy pero la nota no llega a 5 y en los dos días siguientes hay uno 3 puntos mejor, a ese.
-  // ocupada: hay ropa lavando o por tender; el consejo es para la siguiente. → { texto, dias: [{ dia: 'Mar', nota }] } | null
-  var ESPERA_NOTA = 5, ESPERA_MEJORA = 3;
+  // La línea de consejo de la Colada (Jesús, 28 dic 2026): «Hoy 1/10: mejor espera a mañana», y la nota de los demás días. El día lo
+  // pone el plan de la próxima lavadora, el mismo de la frase de abajo: no se contradicen (Jesús, 28 dic 2026).
+  // ocupada: hay otra cosa que hacer antes con la ropa; el consejo es para la siguiente. → { texto, dias: [{ dia: 'Mar', nota }] } | null
+  var ESPERA_NOTA = 5, ESPERA_MEJORA = 3, ESPERA_DIAS = 2;
   function consejoDia(tramos, plan, ahora, ocupada) {
     var l = [];
     (tramos || []).forEach(function (o) { if (!l.length || l[l.length - 1].dia !== o.dia) l.push(o); });
     if (!l.length) return null;
-    var n = l[0].nota, hoy = new Date(ahora).setHours(0, 0, 0, 0), k = plan ? Math.round((new Date(plan.desde).setHours(0, 0, 0, 0) - hoy) / 86400000) : 0, otro = 0;
-    if (k <= 0 && l[0].nombre === 'Día') for (var i = 1; i <= 2 && i < l.length; i++) if (n < ESPERA_NOTA && l[i].nota >= l[otro].nota + ESPERA_MEJORA) otro = i;
-    var d = new Date(ahora); d.setDate(d.getDate() + (k > 0 ? k : otro));
-    var cuando = k > 0 || otro ? ((k > 0 ? k : otro) === 1 ? 'mañana' : DIAS[d.getDay()]) : '';
-    var t = cuando ? (ocupada ? 'la próxima, mejor ' + cuando : 'mejor espera ' + ('a ' + cuando).replace(/^a el /, 'al ')) :
-      !plan || ocupada ? '' : l[0].nombre === 'Noche' ? 'mejor por la mañana' : n >= 7 ? 'buen día para tender' : n >= ESPERA_NOTA ? 'se puede tender' : 'mañana no mejora mucho';
-    return { texto: (l[0].nombre === 'Noche' ? 'Esta noche ' : 'Hoy ') + n + '/10' + (t ? ': ' + t : ''),
+    var n = l[0].nota, noche = l[0].nombre === 'Noche', k = plan ? diasHasta(plan.desde, ahora) : 0, cuando = k === 1 ? 'mañana' : k > 1 ? DIAS[new Date(plan.desde).getDay()] : '';
+    var t = cuando ? (ocupada || (n >= ESPERA_NOTA && !noche) ? 'la próxima, mejor ' + cuando : 'mejor espera ' + ('a ' + cuando).replace(/^a el /, 'al ')) :
+      !plan || ocupada ? '' : noche ? 'mejor por la mañana' : n >= 7 ? 'buen día para tender' : n >= ESPERA_NOTA ? 'se puede tender' :
+      l.slice(1, 1 + ESPERA_DIAS).some(function (o) { return o.nota >= n + ESPERA_MEJORA; }) ? '' : 'mañana no mejora mucho';
+    return { texto: (noche ? 'Esta noche ' : 'Hoy ') + n + '/10' + (t ? ': ' + t : ''),
              dias: l.slice(1).map(function (o) { return { dia: o.dia.slice(0, 3), nota: o.nota }; }) };
+  }
+  function diasHasta(t, ahora) { return Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date(ahora).setHours(0, 0, 0, 0)) / 86400000); }
+  // El plan cae en un día malo para secar (nota de menos de 5) y en los dos días siguientes a hoy hay uno 3 puntos mejor: ese día, a
+  // las 0:00 (el primero que mejore; si ese tampoco llega a 5, se sigue mirando). Si no, 0.
+  function diaMejor(h, desde, ahora) {
+    var l = tramosTiempo(h, ahora).filter(function (o) { return o.nombre === 'Día'; }), i = -1, va = 0;
+    l.forEach(function (o, j) { if (diasHasta(o.desde, desde) === 0) i = j; });
+    if (i < 0) return 0;
+    for (var j = i + 1; j < l.length && diasHasta(l[j].desde, ahora) <= ESPERA_DIAS; j++) if (l[i].nota < ESPERA_NOTA && l[j].nota >= l[i].nota + ESPERA_MEJORA) { i = j; va = new Date(l[j].desde).setHours(0, 0, 0, 0); }
+    return va;
   }
   // De dónde sale la previsión de la colada, y si la AEMET falla. p: lo que contesta «prevision». → { ojo, texto }
   function fuentePrevision(p, ahora) {
@@ -951,6 +959,18 @@
   // La hora de costumbre no cuenta: siempre la primera buena, a primera hora (Jesús, 22 dic 2026).
   // opc: { lavadoH, tenderMin, horas }. → { desde, hasta, tender, fuera, sitios, seca, secaPeq, motivo } | null
   function planLavadora(h, a, ahora, libres, avisos, ajuste, opc) {
+    var p = planSinNota(h, a, ahora, libres, avisos, ajuste, opc), dia = p ? diaMejor(h, p.desde, ahora) : 0;
+    if (!dia) { if (p && diasHasta(p.desde, ahora) > 0 && diaMejor(h, ahora, ahora)) p.espera = true; return p; }   // ya esperaba
+    // Con tan mala nota, a esperar al día bueno (Jesús, 28 dic 2026), si ese día se puede.
+    var o = {}; for (var k in opc || {}) o[k] = opc[k];
+    o.horas = 24;
+    var q = planSinNota(h, a, dia, libres, avisos, ajuste, o);
+    if (!q || diasHasta(q.desde, dia) !== 0) return p;
+    q.ya = p.ya || p; q.espera = true;
+    if (!q.ya.fuera && !q.ya.sinCalefactor && q.fuera) q.ahorro = Math.round(horasCalef(ajuste, CALEFACTOR_KW) * CALEFACTOR_KW); else delete q.ahorro;
+    return q;
+  }
+  function planSinNota(h, a, ahora, libres, avisos, ajuste, opc) {
     if (!h || !h.time || !h.relative_humidity_2m || !h.shortwave_radiation) return null;
     opc = opc || {};
     var L = libresNum(libres), lav = (opc.lavadoH || LAVADO_H) * HORA_MS, horas = opc.horas || ESPERAR_H + 1;
@@ -1160,7 +1180,7 @@
     var x = {}; for (var k in t) x[k] = t[k];
     x.clima = textoLavadora(p, ahora);
     if (ahora >= p.desde - 5 * 60000) { if (t.r >= 0.5) x.r = Math.max(x.r, 0.75); }
-    else if (x.r < 1 || (x.r < 2 && (!p.ya || p.ahorro))) { x.r = Math.min(x.r, 0.7); if (x.r < t.r) x.esperaClima = true; }   // mejor esperar: sin rojo
+    else if (x.r < 1 || (x.r < 2 && (!p.ya || p.ahorro || p.espera))) { x.r = Math.min(x.r, 0.7); if (x.r < t.r) x.esperaClima = true; }   // mejor esperar: sin rojo
     return x;
   }
   // Al tender («Sacar y tender»): dónde seca antes, en corto.
@@ -1180,7 +1200,7 @@
     if (!datos || !(datos.tareas || []).some(function (t) { return t.id === 'poner-lavadora'; })) return '';
     var est = estadoColada(datos, h, a, ahora, datos.avisos, datos.ajusteSecado);
     var p = planLavadora(h, a, ahora, est.libres, datos.avisos, datos.ajusteSecado, datos.colada);
-    if (!p || ahora >= p.desde - 5 * 60000 || !(p.ahorro || !p.ya)) return '';
+    if (!p || ahora >= p.desde - 5 * 60000 || !(p.ahorro || p.espera || !p.ya)) return '';
     return 'poner-lavadora:' + p.desde + ':' + p.desde + ':' + p.desde;
   }
   // Planes de «Destender» para el servidor: cuándo estará seca cada colada aún tendida, a una hora normal.
@@ -2612,7 +2632,7 @@
       '<button data-lavadora>' + panelColada(0, { on: !!est.lavando, lista: est.porTender }, v) + '<b>Lavadora</b><small>' + (est.lavando ? 'hasta las ' + hhmm(est.lavando) : est.olvidada ? est.horasOlvidada + ' h sin tender' : est.porTender ? 'lista' : 'libre') + '</small></button>' +
       '<button data-rack="' + FUERA + '">' + panelColada(1, { ropa: hayFuera, lluvia: id === 'meter' && /lluvia|tormenta/.test(f.motivo || '') }, v) + '<b>Fuera</b><small>' + esc(tendedero(FUERA)) + '</small></button>' +
       '<button data-rack="' + DENTRO + '">' + panelColada(2, { ropa: hayDentro, calor: !!calor }, v) + '<b>Dentro</b><small>' + esc(tendedero(DENTRO)) + '</small></button></div>' +
-      lineaConsejo(ahora, lista[0], ocupada || id === 'meter') +
+      lineaConsejo(ahora, lista[0], id !== 'poner') +
       '<div class="frase"><h3>' + esc(paso.titulo) + '</h3><p>' + esc(paso.texto) + '</p></div>' +
       (b1 ? '<div class="fila">' + b1 + '</div>' : '') + (b2.length ? '<div class="fila">' + b2.join('') + '</div>' : '') +
       (calor && id !== 'calefactor-on' && id !== 'calefactor-off' ? '<p style="margin:12px 2px 0">' + calor.replace(/<\/?div>/g, '') + '</p>' : '') +

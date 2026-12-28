@@ -1,6 +1,6 @@
 // Guarda la página para que abra al instante, también sin conexión. Los datos siempre se piden al servidor.
 // 22 dic 2026: sale YA la guardada y por detrás se baja la nueva, que se ve la próxima vez que se abra.
-var CACHE = 'hogar-v7';
+var CACHE = 'hogar-v8';
 var AJUSTES = 'hogar-ajustes';   // la copia de los ajustes (clave, quién…): no se borra nunca
 var ARCHIVOS = ['./', 'index.html', 'manifest.json', 'icono.svg', 'julian-chat.js', 'julian.webp'];
 self.addEventListener('install', function (e) {

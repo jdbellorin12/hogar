@@ -212,6 +212,8 @@
   .tiempo b { font-weight:600; }
   .tiempo .no { white-space:nowrap; font-size:.92em; color:var(--avisoT); font-weight:600; }
   .tiempo p { margin:4px 0 8px; font-size:.85em; color:var(--suave); }
+  .consejo { margin:0 2px 12px; } .consejo b { display:block; font-size:1.1em; } .consejo > span { display:flex; flex-wrap:wrap; gap:2px 14px; margin-top:3px; color:var(--suave); font-size:.92em; }
+  .consejo.ojo { color:var(--avisoT); font-weight:600; }
   .frase { background:var(--tarjeta); border-radius:4px; box-shadow:var(--sombra); padding:14px 16px; }
   .frase h3 { margin:0; font-size:1.45em; line-height:1.2; font-weight:700; }
   .frase p { margin:6px 0 0; }
@@ -386,7 +388,7 @@
   }
   // Lo que se guarda (22 dic 2026): una lista pedida antes de guardar, o mientras se guarda, puede llegar después con lo de
   // antes (la tarea recién marcada volvía a salir). «escrituras» y «guardando» sirven para tirarla (cargar).
-  var LECTURAS = ['lista', 'avisos', 'uso', 'progreso', 'historial', 'estadisticas', 'piso'], escrituras = 0, guardando = 0;
+  var LECTURAS = ['lista', 'avisos', 'prevision', 'uso', 'progreso', 'historial', 'estadisticas', 'piso'], escrituras = 0, guardando = 0;
   // Lo que no corre prisa, después de la lista y sin que se note: los datos de uso y los avisos de la AEMET si toca.
   var enSegundoPlano = false;
   function despues() {
@@ -399,6 +401,7 @@
         datos.avisos = r.avisos; datos.avisosViejos = false; guardarLista(); pintar();
       });
     });
+    if (tocaPrevision()) pasos.push(pedirPrevision);
     if (lote.length) pasos.push(function () {
       return llamar0('uso', { uso: JSON.stringify(lote) }).then(function () {
         try { localStorage.setItem('hogar_uso', JSON.stringify(usoCola().slice(lote.length))); } catch (e) {}
@@ -412,7 +415,7 @@
   var MAX_MS = 25000;
   function llamar1(accion, p) {
     var pr = llamar2(accion, p);
-    if (['lista', 'avisos', 'uso'].indexOf(accion) < 0) return pr;
+    if (['lista', 'avisos', 'prevision', 'uso'].indexOf(accion) < 0) return pr;
     return new Promise(function (ok, ko) {
       var t = setTimeout(function () { ko(new Error('sin conexión: Google no contesta')); }, MAX_MS);
       pr.then(function (r) { clearTimeout(t); ok(r); }, function (e) { clearTimeout(t); ko(e); });
@@ -474,8 +477,8 @@
     cargaDesde = 0;
     var planes = [];
     try { var pl = planParaServidor(clima, Date.now() + desfase, aire); if (pl) planes.push(pl); } catch (e) {}
-    try { planes = planes.concat(planesDestender(datos, clima, aire, datos && datos.avisos, datos && datos.ajusteSecado)); } catch (e) {}
-    try { var pe = planEsperaLavadora(datos, clima, aire, Date.now() + desfase); if (pe) planes.push(pe); } catch (e) {}
+    try { planes = planes.concat(planesDestender(datos, climaCol(), aire, datos && datos.avisos, datos && datos.ajusteSecado)); } catch (e) {}
+    try { var pe = planEsperaLavadora(datos, climaCol(), aire, Date.now() + desfase); if (pe) planes.push(pe); } catch (e) {}
     if (planes.length) extra.plan = planes.join(',');
     var visible = refrescoVisible, antes = escrituras, aMedias = guardando > 0, turno = ++listaTurno;
     refrescoVisible = false;
@@ -849,7 +852,7 @@
         var p = (Math.min(hasta, x.t + HORA_MS) - Math.max(desde, x.t)) / HORA_MS;
         n += p; o.sol += x.sol / 60 * p; o.hr += x.hr * p; o.viento += x.viento * p; o.nube += x.nube * p; ritmo += ritmoFuera(x) * p; mm += x.mm * p;
         o.racha = Math.max(o.racha, x.racha); o.min = Math.min(o.min, x.temp); o.max = Math.max(o.max, x.temp); o.prob = Math.max(o.prob, x.prob);
-        if (x.mm >= 0.1) o.llueve = true;
+        if (x.mm >= 0.05) o.llueve = true;   // 0,05: un chispeo de la AEMET (Open-Meteo no baja de 0,1)
       });
       o.hr = Math.round(o.hr / n); o.viento = Math.round(o.viento / n); o.nube = Math.round(o.nube / n); o.racha = Math.round(o.racha); o.min = Math.round(o.min) || 0; o.max = Math.round(o.max) || 0;
       o.nota = notaSecar(ritmo / n, o.llueve ? Math.max(mm, 0.1) : 0, o.racha, desde, noche, hora);
@@ -869,6 +872,32 @@
       r.push(o);
     });
     return r;
+  }
+  // La línea de consejo de la Colada (Jesús, 28 dic 2026): «Hoy 1/10: mejor espera a mañana», y la nota de los demás días.
+  // Manda el plan de la próxima lavadora. Si el plan es hoy pero la nota no llega a 5 y en los dos días siguientes hay uno 3 puntos mejor, a ese.
+  // ocupada: hay ropa lavando o por tender; el consejo es para la siguiente. → { texto, dias: [{ dia: 'Mar', nota }] } | null
+  var ESPERA_NOTA = 5, ESPERA_MEJORA = 3;
+  function consejoDia(tramos, plan, ahora, ocupada) {
+    var l = [];
+    (tramos || []).forEach(function (o) { if (!l.length || l[l.length - 1].dia !== o.dia) l.push(o); });
+    if (!l.length) return null;
+    var n = l[0].nota, hoy = new Date(ahora).setHours(0, 0, 0, 0), k = plan ? Math.round((new Date(plan.desde).setHours(0, 0, 0, 0) - hoy) / 86400000) : 0, otro = 0;
+    if (k <= 0 && l[0].nombre === 'Día') for (var i = 1; i <= 2 && i < l.length; i++) if (n < ESPERA_NOTA && l[i].nota >= l[otro].nota + ESPERA_MEJORA) otro = i;
+    var d = new Date(ahora); d.setDate(d.getDate() + (k > 0 ? k : otro));
+    var cuando = k > 0 || otro ? ((k > 0 ? k : otro) === 1 ? 'mañana' : DIAS[d.getDay()]) : '';
+    var t = cuando ? (ocupada ? 'la próxima, mejor ' + cuando : 'mejor espera ' + ('a ' + cuando).replace(/^a el /, 'al ')) :
+      !plan || ocupada ? '' : l[0].nombre === 'Noche' ? 'mejor por la mañana' : n >= 7 ? 'buen día para tender' : n >= ESPERA_NOTA ? 'se puede tender' : 'mañana no mejora mucho';
+    return { texto: (l[0].nombre === 'Noche' ? 'Esta noche ' : 'Hoy ') + n + '/10' + (t ? ': ' + t : ''),
+             dias: l.slice(1).map(function (o) { return { dia: o.dia.slice(0, 3), nota: o.nota }; }) };
+  }
+  // De dónde sale la previsión de la colada, y si la AEMET falla. p: lo que contesta «prevision». → { ojo, texto }
+  function fuentePrevision(p, ahora) {
+    var cuando = p && p.t ? (new Date(p.t).toDateString() === new Date(ahora).toDateString() ? 'las ' : 'ayer a las ') + hhmm2(p.t) : '';
+    if (!p || !p.clave) return { ojo: false, texto: 'Previsión de Open-Meteo' + (p ? ': falta la clave de la AEMET.' : '.') };
+    if (p.fallo === 'clave') return { ojo: true, texto: '⚠️ La AEMET no acepta la clave' + (p.h ? '. Previsión de ' + cuando + '.' : ': sin previsión.') };
+    if (p.fallo === 'vieja') return { ojo: true, texto: '⚠️ Sin previsión: la última de la AEMET es de hace más de un día.' };
+    if (p.fallo) return { ojo: true, texto: '⚠️ La AEMET no responde' + (p.h ? '. Previsión de ' + cuando + '.' : ': sin previsión.') };
+    return { ojo: false, texto: 'Previsión de la AEMET, de ' + cuando + '.' };
   }
   // Cuándo hay que meterla: a la primera hora mala o, si cae de noche (22–8), esa noche a las 22:00. null: no hace falta.
   function horaMeter(h, a, t, avisos) {
@@ -1419,6 +1448,25 @@
     }).catch(function () {});
   }
 
+  // La previsión de la colada (Jesús, 28 dic 2026): la de la AEMET, que baja el servidor (prevision_ en Code.gs). Ventilar y el cielo
+  // siguen con Open-Meteo, y la colada también mientras no haya clave. Si la AEMET falla, no se cambia de fuente: se dice.
+  var previ = null, previVista = 0, PREVISION_MAX = 24 * HORA_MS;
+  function leerPrevision() {
+    if (!previ) try { previ = JSON.parse(guardado('prevision') || 'null'); previVista = (previ && previ.visto) || 0; } catch (e) {}
+    if (previ && previ.h && Date.now() - previ.t > PREVISION_MAX) { previ.h = null; previ.fallo = previ.fallo || 'vieja'; }
+  }
+  function tocaPrevision() { leerPrevision(); return Math.abs(Date.now() - previVista) > (previ && previ.clave && !previ.fallo ? CLIMA_VALE : 10 * 60000); }
+  function pedirPrevision() {
+    previVista = Date.now();   // si no contesta, a los 10 min
+    return llamar0('prevision').then(function (r) {
+      if (r.fallo) uso('error', 'prevision', r.fallo);
+      previ = { clave: !!r.clave, t: r.t, fallo: r.fallo || '', h: r.h, visto: previVista };
+      guardar('prevision', JSON.stringify(previ));
+      pintar();
+    }).catch(function () {});
+  }
+  function climaCol() { leerPrevision(); return previ && previ.clave ? previ.h : clima; }
+
   // El cielo de Ávila ahora mismo, para la ventana de la casa (22 dic 2026): Open-Meteo, cada 15 min; el mismo punto aproximado
   // que la previsión. Sin conexión, el cielo sale solo por la hora.
   var CIELO_URL = 'https://api.open-meteo.com/v1/forecast?latitude=40.66&longitude=-4.70&current=temperature_2m,weather_code,cloud_cover' +
@@ -1860,7 +1908,7 @@
     refrescarHoja();
     var ahora = Date.now() + desfase;
     var est = { libres: datos.tendederos };
-    try { est = estadoColada(datos, clima, aire, ahora, datos.avisos, datos.ajusteSecado); } catch (e) {}
+    try { est = estadoColada(datos, climaCol(), aire, ahora, datos.avisos, datos.ajusteSecado); } catch (e) {}
     var hayCocina = false;
     $('rapidos').innerHTML = (datos.eventos || []).map(function (e) {
       if (e.id === COLADA) return '<button class="rapido" data-hub="colada">Colada<small>' + esc(resumenColada(est, ahora)) + '</small></button>';
@@ -1884,7 +1932,7 @@
     }).join('');
     $('esperas').innerHTML = (datos.esperas || []).map(function (e) {
       var ojo = '';
-      if (e.id === 'destender-' + FUERA) try { ojo = avisoFuera(clima, ahora, e.hasta); } catch (er) {}
+      if (e.id === 'destender-' + FUERA) try { ojo = avisoFuera(climaCol(), ahora, e.hasta); } catch (er) {}
       return '<div class="espera' + (e.pospuesta ? ' pos' : '') + '" data-id="' + esc(e.id) + '">' + (e.pospuesta ? '⏸ ' : '⏳ ') +
         (e.mia ? '🔒 ' : '') + esc(e.nombre) + (e.lugar ? ' (' + esc(e.lugar) + ')' : '') +
         ' · ' + (e.pospuesta ? 'vuelve ' : '') + '<b>' + cuandoVuelve(e.hasta) + '</b>' + (ojo ? ' · ' + esc(ojo) : '') + '</div>';
@@ -1896,7 +1944,7 @@
       if (x.id === 'calefactor-on') x.clima = '🔌 Pon el calefactor a ' + CALEFACTOR_KW + ' kW y programa el enchufe ' + horasTxt(horasCalefactor()) + ' (hasta las ' + hhmm(ahora + horasCalefactor() * HORA_MS) + ')';
       if (x.id === 'calefactor-off') x.clima = '¿Seca? Si no, 1 h más';
       if (x.id === 'sacar-ropa' && x.ref && ahora - x.ref > OLVIDADA_H * HORA_MS) x.clima = '😷 Lleva ' + Math.floor((ahora - x.ref) / HORA_MS) + ' h: mejor vuelve a lavarla';
-      try { x = ajustarLavadora(x, clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, opColada()); } catch (e) {}
+      try { x = ajustarLavadora(x, climaCol(), aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, opColada()); } catch (e) {}
       try { x = ajustarHabito(x, datos.habitos, ahora); } catch (e) {}
       return x;
     }).sort(porUrgencia);
@@ -2059,7 +2107,7 @@
     } else if (preg) {
       sub = esc(preg.titulo);
       if (id === 'sacar-ropa') {
-        try { var ct = consejoSecado(clima, aire, Date.now() + desfase, datos && datos.avisos, datos && datos.ajusteSecado) || consejoTender(clima, Date.now() + desfase); if (ct) sub += '<br>' + esc(ct); } catch (e) {}
+        try { var ct = consejoSecado(climaCol(), aire, Date.now() + desfase, datos && datos.avisos, datos && datos.ajusteSecado) || consejoTender(climaCol(), Date.now() + desfase); if (ct) sub += '<br>' + esc(ct); } catch (e) {}
       }
       var libres = (id === 'sacar-ropa' && datos && datos.tendederos) || {};   // tendedero aún con ropa: esa opción, no
       var relavar = '';
@@ -2073,7 +2121,7 @@
       if (id === 'calefactor-off') sub += '<br>Si no: enciéndelo 1 h más con el enchufe.';
       if (id === COLADA || id === 'poner-lavadora') {
         try {
-          var ahF = Date.now() + desfase, pF = planLavadora(clima, aire, ahF, estadoColada(datos, clima, aire, ahF, datos.avisos, datos.ajusteSecado).libres, datos.avisos, datos.ajusteSecado, opColada());
+          var ahF = Date.now() + desfase, pF = planLavadora(climaCol(), aire, ahF, estadoColada(datos, climaCol(), aire, ahF, datos.avisos, datos.ajusteSecado).libres, datos.avisos, datos.ajusteSecado, opColada());
           if (pF && pF.ahorro && ahF < pF.desde - 5 * 60000) sub += '<br>' + esc(textoLavadora(pF, ahF)) + '<br>' + esc(textoSinEsperar(pF, ahF));
         } catch (e) {}
         sub += selectorDura();
@@ -2420,13 +2468,13 @@
       var f = fueraAhora(ahora);
       if (hayQueMeter(f, ahora, dejoFuera(f))) return 'métela antes de las ' + hhmm(f.meter);
       if (est.seco && (est.seco[FUERA] || est.seco[DENTRO])) return 'seca: a destender';
-      var p = planLavadora(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, opColada());
+      var p = planLavadora(climaCol(), aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, opColada());
       if (p) return ahora >= p.desde - 5 * 60000 ? 'ponla ya' : 'mejor ' + diaDe(p.desde, ahora) + hhmm(p.desde);
     } catch (e) {}
     return '';
   }
   function opColada() { return (datos && datos.colada) || {}; }   // lo que dura y tarda la lavadora
-  function fueraAhora(ahora) { try { return ropaFuera(datos, clima, aire, ahora); } catch (e) { return null; } }
+  function fueraAhora(ahora) { try { return ropaFuera(datos, climaCol(), aire, ahora); } catch (e) { return null; } }
   function dejoFuera(f) { return !!f && guardado('dejofuera') === String(f.desde); }   // «La dejo fuera»: no insistir con esa ropa
 
   // Los tres dibujos de papel: 0 la lavadora, 1 la cuerda de fuera (con el tiempo de Ávila), 2 el tendedero de dentro.
@@ -2474,7 +2522,7 @@
   // «El tiempo» en la hoja de Colada (Jesús: en horizontal, por días): una tira de días y, tocando uno, la de sus horas.
   function tiempoColada(ahora) {
     var l = [], dias = [];
-    try { l = tramosTiempo(clima, ahora); } catch (e) {}
+    try { l = tramosTiempo(climaCol(), ahora); } catch (e) {}
     if (!l.length) return '<h3>El tiempo</h3><p>Sin previsión ahora mismo.</p>';
     l.forEach(function (o) { var u = dias[dias.length - 1]; if (!u || u.dia !== o.dia) dias.push(u = { dia: o.dia, r: [] }); u.r.push(o); });
     function cubierto(v) { return v < 0.3 ? 2 : v < 0.7 ? 1 : 0; }   // parte de cielo despejado
@@ -2501,15 +2549,22 @@
             return '<div class="ho"><b>' + new Date(x.desde).getHours() + ' h</b>' + dibujo(x, !claro(x), claro(x) ? 1 : 0) + nota(x) + '<span>' + x.max + '°</span>' + hum(x) + viento(x, true) + '</div>';
           }).join('');
         }).join('') + '</div></div>';
-      }).join('') + '<p>10, lo mejor para esta época; 0, un diluvio. 🌙 se compara con otras noches. Toca un día para ver sus horas.</p>';
+      }).join('') + '<p>10, lo mejor para esta época; 0, un diluvio. 🌙 se compara con otras noches. Toca un día para ver sus horas. ' + esc(fuentePrevision(previ, ahora).texto) + '</p>';
   }
 
+  // «Hoy 1/10: mejor espera a mañana», y debajo la nota de los demás días. Si la AEMET falla, aquí se ve.
+  function lineaConsejo(ahora, plan, ocupada) {
+    var c = null, f = fuentePrevision(previ, ahora);
+    try { c = consejoDia(tramosTiempo(climaCol(), ahora), plan, ahora, ocupada); } catch (e) {}
+    return (c ? '<p class="consejo"><b>' + esc(c.texto) + '</b><span>' + c.dias.map(function (d) { return '<span>' + esc(d.dia) + ' ' + d.nota + '/10</span>'; }).join('') + '</span></p>' : '') +
+      (f.ojo ? '<p class="consejo ojo">' + esc(f.texto) + '</p>' : '');
+  }
   function abrirColada() {
     if (!datos) return;
     anotarApartado('colada');
     var ahora = Date.now() + desfase, op = opColada(), est, lista = [], f = fueraAhora(ahora), dejo = dejoFuera(f), yo = PERSONAS.indexOf(cfg.quien) >= 0 ? cfg.quien : '';
-    try { est = estadoColada(datos, clima, aire, ahora, datos.avisos, datos.ajusteSecado); } catch (e) { est = { libres: {}, seco: {}, estados: {} }; }
-    try { lista = planColada(clima, aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, op, 2); } catch (e) {}
+    try { est = estadoColada(datos, climaCol(), aire, ahora, datos.avisos, datos.ajusteSecado); } catch (e) { est = { libres: {}, seco: {}, estados: {} }; }
+    try { lista = planColada(climaCol(), aire, ahora, est.libres, datos.avisos, datos.ajusteSecado, op, 2); } catch (e) {}
     var paso = pasoColada(datos, est, f, lista[0], ahora, dejo), c = est.actual, v = vistaVentana(cielo, ahora);
     var pend = function (id) { return (datos.tareas || []).some(function (x) { return x.id === id; }); };
     function tendedero(sitio) {   // el estado, en corto
@@ -2557,6 +2612,7 @@
       '<button data-lavadora>' + panelColada(0, { on: !!est.lavando, lista: est.porTender }, v) + '<b>Lavadora</b><small>' + (est.lavando ? 'hasta las ' + hhmm(est.lavando) : est.olvidada ? est.horasOlvidada + ' h sin tender' : est.porTender ? 'lista' : 'libre') + '</small></button>' +
       '<button data-rack="' + FUERA + '">' + panelColada(1, { ropa: hayFuera, lluvia: id === 'meter' && /lluvia|tormenta/.test(f.motivo || '') }, v) + '<b>Fuera</b><small>' + esc(tendedero(FUERA)) + '</small></button>' +
       '<button data-rack="' + DENTRO + '">' + panelColada(2, { ropa: hayDentro, calor: !!calor }, v) + '<b>Dentro</b><small>' + esc(tendedero(DENTRO)) + '</small></button></div>' +
+      lineaConsejo(ahora, lista[0], ocupada || id === 'meter') +
       '<div class="frase"><h3>' + esc(paso.titulo) + '</h3><p>' + esc(paso.texto) + '</p></div>' +
       (b1 ? '<div class="fila">' + b1 + '</div>' : '') + (b2.length ? '<div class="fila">' + b2.join('') + '</div>' : '') +
       (calor && id !== 'calefactor-on' && id !== 'calefactor-off' ? '<p style="margin:12px 2px 0">' + calor.replace(/<\/?div>/g, '') + '</p>' : '') +

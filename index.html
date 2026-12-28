@@ -203,8 +203,8 @@
   .tiempo .di { width:92px; min-height:0; padding:10px 4px; border:0; border-radius:4px; background:var(--hueco); box-shadow:none; color:var(--tinta); font-weight:400; }
   .tiempo .di[aria-expanded=true] { box-shadow:inset 0 0 0 2px var(--tinta); }
   .tiempo .di small { color:var(--suave); font-size:.86em; }
-  .tiempo .punt { display:inline-block; min-width:1.75em; padding:.12em .3em; border-radius:4px; font-weight:700; color:#26323a; background:#e9a71c; }
-  .tiempo .n0 { background:#c93b25; color:#fff; } .tiempo .n2 { background:#b5c93f; } .tiempo .n3 { background:#2f8a4c; color:#fff; }
+  .punt { display:inline-block; min-width:1.75em; padding:.12em .3em; border-radius:4px; font-weight:700; text-align:center; color:#26323a; background:#e9a71c; }
+  .n0 { background:#c93b25; color:#fff; } .n2 { background:#b5c93f; } .n3 { background:#2f8a4c; color:#fff; }
   .tiempo .di > .punt { font-size:1.55em; margin:2px 0; }
   .tiempo .ho { width:54px; }
   .tiempo .ho small { color:var(--suave); }
@@ -212,7 +212,7 @@
   .tiempo b { font-weight:600; }
   .tiempo .no { white-space:nowrap; font-size:.92em; color:var(--avisoT); font-weight:600; }
   .tiempo p { margin:4px 0 8px; font-size:.85em; color:var(--suave); }
-  .consejo { margin:0 2px 12px; } .consejo b { display:block; font-size:1.1em; } .consejo > span { display:flex; flex-wrap:wrap; gap:2px 14px; margin-top:3px; color:var(--suave); font-size:.92em; }
+  .consejo { margin:0 2px 12px; } .consejo b { display:block; font-size:1.1em; } .consejo > span { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:7px; color:var(--suave); font-size:.92em; }
   .consejo.ojo { color:var(--avisoT); font-weight:600; }
   .frase { background:var(--tarjeta); border-radius:4px; box-shadow:var(--sombra); padding:14px 16px; }
   .frase h3 { margin:0; font-size:1.45em; line-height:1.2; font-weight:700; }
@@ -873,9 +873,9 @@
     });
     return r;
   }
-  // La línea de consejo de la Colada (Jesús, 28 dic 2026): «Hoy 1/10: mejor espera a mañana», y la nota de los demás días. El día lo
+  // La línea de consejo de la Colada (Jesús, 28 dic 2026): «Hoy 1: mejor espera a mañana», y la nota de los demás días. El día lo
   // pone el plan de la próxima lavadora, el mismo de la frase de abajo: no se contradicen (Jesús, 28 dic 2026).
-  // ocupada: hay otra cosa que hacer antes con la ropa; el consejo es para la siguiente. → { texto, dias: [{ dia: 'Mar', nota }] } | null
+  // ocupada: hay otra cosa que hacer antes con la ropa; el consejo es para la siguiente. → { dia: 'Hoy', nota, texto, dias: [{ dia: 'Mar', nota }] } | null
   var ESPERA_NOTA = 5, ESPERA_MEJORA = 3, ESPERA_DIAS = 2;
   function consejoDia(tramos, plan, ahora, ocupada) {
     var l = [];
@@ -885,7 +885,7 @@
     var t = cuando ? (ocupada || (n >= ESPERA_NOTA && !noche) ? 'la próxima, mejor ' + cuando : 'mejor espera ' + ('a ' + cuando).replace(/^a el /, 'al ')) :
       !plan || ocupada ? '' : noche ? 'mejor por la mañana' : n >= 7 ? 'buen día para tender' : n >= ESPERA_NOTA ? 'se puede tender' :
       l.slice(1, 1 + ESPERA_DIAS).some(function (o) { return o.nota >= n + ESPERA_MEJORA; }) ? '' : 'mañana no mejora mucho';
-    return { texto: (noche ? 'Esta noche ' : 'Hoy ') + n + '/10' + (t ? ': ' + t : ''),
+    return { dia: noche ? 'Esta noche' : 'Hoy', nota: n, texto: t,
              dias: l.slice(1).map(function (o) { return { dia: o.dia.slice(0, 3), nota: o.nota }; }) };
   }
   function diasHasta(t, ahora) { return Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date(ahora).setHours(0, 0, 0, 0)) / 86400000); }
@@ -2540,6 +2540,7 @@
   }
   var RACHA_VER = 50;   // el viento solo se dice si hay mucho (rachas, km/h)
   // «El tiempo» en la hoja de Colada (Jesús: en horizontal, por días): una tira de días y, tocando uno, la de sus horas.
+  function nota(o) { return '<span class="punt n' + (o.nota < 3 ? 0 : o.nota < 5 ? 1 : o.nota < 7 ? 2 : 3) + '">' + o.nota + '</span>'; }   // de rojo a verde
   function tiempoColada(ahora) {
     var l = [], dias = [];
     try { l = tramosTiempo(climaCol(), ahora); } catch (e) {}
@@ -2548,7 +2549,6 @@
     function cubierto(v) { return v < 0.3 ? 2 : v < 0.7 ? 1 : 0; }   // parte de cielo despejado
     function dibujo(o, noche, luz) { return iconoTiempo(noche, noche ? cubierto(1 - o.nube / 100) : cubierto(luz ? o.sol / luz : 1 - o.nube / 100), o.llueve); }
     function hum(o) { return '<span>💧 ' + o.hr + ' %</span>'; }
-    function nota(o) { return '<span class="punt n' + (o.nota < 3 ? 0 : o.nota < 5 ? 1 : o.nota < 7 ? 2 : 3) + '">' + o.nota + '</span>'; }
     function viento(o, corto) { return o.racha >= RACHA_VER ? '<span class="no">💨 ' + o.racha + (corto ? '' : ' km/h') + '</span>' : ''; }
     function claro(x) { var hh = new Date(x.desde).getHours(); return x.sol > 0 || (hh >= 9 && hh < 18); }
     return '<h3>El tiempo para secar</h3><div class="tira">' +
@@ -2572,11 +2572,11 @@
       }).join('') + '<p>10, lo mejor para esta época; 0, un diluvio. 🌙 se compara con otras noches. Toca un día para ver sus horas. ' + esc(fuentePrevision(previ, ahora).texto) + '</p>';
   }
 
-  // «Hoy 1/10: mejor espera a mañana», y debajo la nota de los demás días. Si la AEMET falla, aquí se ve.
+  // «Hoy 1: mejor espera a mañana», y debajo la nota de los demás días, con su color y sin «/10» (Jesús, 28 dic 2026). Si la AEMET falla, aquí se ve.
   function lineaConsejo(ahora, plan, ocupada) {
     var c = null, f = fuentePrevision(previ, ahora);
     try { c = consejoDia(tramosTiempo(climaCol(), ahora), plan, ahora, ocupada); } catch (e) {}
-    return (c ? '<p class="consejo"><b>' + esc(c.texto) + '</b><span>' + c.dias.map(function (d) { return '<span>' + esc(d.dia) + ' ' + d.nota + '/10</span>'; }).join('') + '</span></p>' : '') +
+    return (c ? '<p class="consejo"><b>' + c.dia + ' ' + nota(c) + (c.texto ? ': ' + esc(c.texto) : '') + '</b><span>' + c.dias.map(function (d) { return '<span>' + esc(d.dia) + ' ' + nota(d) + '</span>'; }).join('') + '</span></p>' : '') +
       (f.ojo ? '<p class="consejo ojo">' + esc(f.texto) + '</p>' : '');
   }
   function abrirColada() {
